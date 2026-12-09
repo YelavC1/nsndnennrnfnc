@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - .github/workflows/build-sonolusreverse.yml
+
   workflow_dispatch:
     inputs:
       game_version:
@@ -28,6 +29,7 @@ jobs:
     name: Build script and patch official APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     env:
       GAME_VERSION: ${{ inputs.game_version || '1.1.5' }}
       SONOLUS_PACKAGE: com.FosFenes.Sonolus
@@ -42,8 +44,12 @@ jobs:
         run: |
           git clone https://github.com/repinek/SonolusReverse.git "$GITHUB_WORKSPACE/upstream"
           git -C "$GITHUB_WORKSPACE/upstream" checkout "$SONOLUSREVERSE_COMMIT"
+
           test "$(git -C "$GITHUB_WORKSPACE/upstream" rev-parse HEAD)" = "$SONOLUSREVERSE_COMMIT"
-          grep -Fq 'FOR_GAME_VERSION = "1.1.5"' "$GITHUB_WORKSPACE/upstream/src/mod/data/ModPreferences.ts"
+
+          grep -Fq 'FOR_GAME_VERSION = "1.1.5"' \
+            "$GITHUB_WORKSPACE/upstream/src/mod/data/ModPreferences.ts"
+
           echo "UPSTREAM_COMMIT=$SONOLUSREVERSE_COMMIT" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
@@ -66,38 +72,64 @@ jobs:
 
       - name: Set up Android SDK build tools
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
       - name: Install Android build tools
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install 'platform-tools' 'build-tools;36.0.0'
+
+          sdkmanager --install \
+            'platform-tools' \
+            'build-tools;36.0.0'
+
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
 
       - name: Install SonolusReverse build dependencies
         working-directory: upstream
+        shell: bash
         run: |
           npm ci
+
           python -m pip install --upgrade pip
-          python -m pip install 'requests==2.34.2' 'git+https://github.com/commonuserlol/fgi.git@7687b775b4d6ee441ba45ec10b858f9aa095a6eb'
+
+          python -m pip install \
+            'requests==2.34.2' \
+            'git+https://github.com/commonuserlol/fgi.git@7687b775b4d6ee441ba45ec10b858f9aa095a6eb'
 
       - name: Build SonolusReverse script
         working-directory: upstream
-        run: npm run build:nobump
+        shell: bash
+        run: |
+          npm run build:nobump
+
+          test -s dist/agent.js
 
       - name: Download official Sonolus APK
         shell: bash
         run: |
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
+
           curl --fail --location --retry 4 --retry-delay 2 \
             "https://download.sonolus.com/Sonolus_${GAME_VERSION}.apk" \
             --output "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk"
+
           test -s "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk"
-          aapt dump badging "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk" > "$RUNNER_TEMP/sonolus-badging.txt"
-          grep -Fq "package: name='${SONOLUS_PACKAGE}'" "$RUNNER_TEMP/sonolus-badging.txt"
-          grep -Fq "versionName='${GAME_VERSION}'" "$RUNNER_TEMP/sonolus-badging.txt"
-          sha256sum "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk" > "$GITHUB_WORKSPACE/artifacts/source-apk.sha256"
+
+          aapt dump badging \
+            "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk" \
+            > "$RUNNER_TEMP/sonolus-badging.txt"
+
+          grep -Fq "package: name='${SONOLUS_PACKAGE}'" \
+            "$RUNNER_TEMP/sonolus-badging.txt"
+
+          grep -Fq "versionName='${GAME_VERSION}'" \
+            "$RUNNER_TEMP/sonolus-badging.txt"
+
+          sha256sum "$RUNNER_TEMP/Sonolus_${GAME_VERSION}.apk" \
+            > "$GITHUB_WORKSPACE/artifacts/source-apk.sha256"
 
       - name: Inject Frida Gadget and SonolusReverse script
         working-directory: upstream
@@ -108,16 +140,25 @@ jobs:
             -t script \
             -l dist/agent.js \
             -o "$GITHUB_WORKSPACE/artifacts/Sonolus_${GAME_VERSION}_SonolusReverse.apk"
+
           test -s "$GITHUB_WORKSPACE/artifacts/Sonolus_${GAME_VERSION}_SonolusReverse.apk"
 
       - name: Verify patched APK and write build information
         shell: bash
         run: |
           APK="$GITHUB_WORKSPACE/artifacts/Sonolus_${GAME_VERSION}_SonolusReverse.apk"
+
           unzip -t "$APK" >/dev/null
-          apksigner verify --verbose --print-certs "$APK" > "$GITHUB_WORKSPACE/artifacts/signature-verification.txt"
-          aapt dump badging "$APK" > "$RUNNER_TEMP/patched-badging.txt"
-          grep -Fq "package: name='${SONOLUS_PACKAGE}'" "$RUNNER_TEMP/patched-badging.txt"
+
+          apksigner verify --verbose --print-certs "$APK" \
+            > "$GITHUB_WORKSPACE/artifacts/signature-verification.txt"
+
+          aapt dump badging "$APK" \
+            > "$RUNNER_TEMP/patched-badging.txt"
+
+          grep -Fq "package: name='${SONOLUS_PACKAGE}'" \
+            "$RUNNER_TEMP/patched-badging.txt"
+
           {
             echo 'SonolusReverse Android build'
             echo "Target Sonolus version: $GAME_VERSION"
