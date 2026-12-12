@@ -1,0 +1,307 @@
+name: Build ChatGPT 1.2026.335 with Flow Liquid Glass
+
+on:
+  push:
+    branches:
+      - chatgpt-flow-build-20261212
+    paths:
+      - .github/workflows/build-chatgpt-flow.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatgpt-flow-liquidglass-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Compile Flow module and patch official ChatGPT bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CHATGPT_VERSION: '1.2026.335'
+      CHATGPT_VERSION_CODE: '2633521'
+      CHATGPT_PACKAGE: 'com.openai.chatgpt'
+      CHATGPT_CERT_SHA256: 'b24f4bfbb3cf293f938703b9d87027c1102cc36dc4fa206910e08927db40473c'
+      FLOW_REPOSITORY: 'https://github.com/dx101625/ChatGPT-Flow-LiquidGlass.git'
+      FLOW_COMMIT: '13f536eee07b3401d9b4e66e902d29f8093e5a0b'
+      FLOW_VERSION: '1.0.33-lg.5'
+      FLOW_PACKAGE: 'io.github.dx101625.chatgptflow.liquidglass'
+      NPATCH_VERSION: '1.1.0'
+      NPATCH_JAR_SHA256: '903f5899f710fe920d2a48035f91d0b2a1f86eee86fcff53618ea9f9bd0b6a3d'
+
+    steps:
+      - name: Check out build workflow
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          java -version
+          python --version
+          aapt version
+
+      - name: Download and verify NPatch CLI
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/chatgpt-flow/tools"
+          curl --fail --location --retry 4 --retry-delay 2 \
+            'https://github.com/7723mod/NPatch/releases/download/v1.1.0/jar-v1.1.0-857-release.jar' \
+            --output "$RUNNER_TEMP/chatgpt-flow/tools/npatch.jar"
+          echo "$NPATCH_JAR_SHA256  $RUNNER_TEMP/chatgpt-flow/tools/npatch.jar" | sha256sum --check
+          jar tf "$RUNNER_TEMP/chatgpt-flow/tools/npatch.jar" | grep -q 'META-INF/MANIFEST.MF'
+
+      - name: Download pinned Flow source
+        shell: bash
+        run: |
+          git clone "$FLOW_REPOSITORY" "$RUNNER_TEMP/chatgpt-flow/flow"
+          git -C "$RUNNER_TEMP/chatgpt-flow/flow" checkout "$FLOW_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/chatgpt-flow/flow" rev-parse HEAD)" = "$FLOW_COMMIT"
+          grep -Fq "versionName: $FLOW_VERSION" \
+            "$RUNNER_TEMP/chatgpt-flow/flow/package/apktool.yml"
+          grep -Fq 'minApiVersion=102' \
+            "$RUNNER_TEMP/chatgpt-flow/flow/package/unknown/META-INF/xposed/module.prop"
+          grep -Fq 'com.openai.chatgpt' \
+            "$RUNNER_TEMP/chatgpt-flow/flow/package/unknown/META-INF/xposed/scope.list"
+
+      - name: Compile Flow module and run upstream tests
+        working-directory: ${ runner.temp }}/chatgpt-flow/flow
+        shell: bash
+        run: |
+          python build.py \
+            --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
+            --debug
+          FLOW_APK="dist/$FLOW_VERSION/ChatGPT-Flow-$FLOW_VERSION-debug.apk"
+          test -s "$FLOW_APK"
+          aapt dump badging "$FLOW_APK" | grep -F "name='$FLOW_PACKAGE'"
+          unzip -p "$FLOW_APK" META-INF/xposed/module.prop | grep -F 'targetApiVersion=102'
+          unzip -p "$FLOW_APK" META-INF/xposed/java_init.list | grep -F 'app.chatgpt.flow.FlowModule'
+          echo "FLOW_APK=$PWD/$FLOW_APK" >> "$GITHUB_ENV"
+
+      - name: Download ChatGPT 1.2026.335 XAPK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/chatgpt-flow/original" "$RUNNER_TEMP/chatgpt-flow/output"
+          curl --fail --location --retry 5 --retry-delay 3 --connect-timeout 30 \
+            --user-agent 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' \
+            'https://d.apkpure.com/b/XAPK/com.openai.chatgpt?version=1.2026.335' \
+            --output "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk"
+          test -s "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk"
+          unzip -t "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" >/dev/null
+          sha256sum "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" \
+            | tee "$RUNNER_TEMP/chatgpt-flow/output/source-xapk.sha256"
+          unzip -q "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" \
+            -d "$RUNNER_TEMP/chatgpt-flow/original"
+
+      - name: Verify original ChatGPT package and certificate
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "chatgpt-flow"
+          original = root / "original"
+          package = os.environ["CHATGPT_PACKAGE"]
+          version = os.environ["CHATGPT_VERSION"]
+          version_code = os.environ["CHATGPT_VERSION_CODE"]
+          expected_cert = os.environ["CHATGPT_CERT_SHA256"].replace(":", "").upper()
+
+          candidates = sorted(original.rglob("*.apk"))
+          if not candidates:
+              raise SystemExit("XAPK did not contain any APK files.")
+
+          base = None
+          splits = []
+          report = []
+          for apk in candidates:
+              badging = subprocess.run(
+                  ["aapt", "dump", "badging", str(apk)],
+                  check=True, capture_output=True, text=True
+              ).stdout.splitlines()[0]
+              if f"package: name='{package}'" not in badging:
+                  continue
+              if f"versionCode='{version_code}'" not in badging or f"versionName='{version}'" not in badging:
+                  raise SystemExit(f"Wrong ChatGPT version in {apk}: {badging}")
+
+              sig = subprocess.run(
+                  ["apksigner", "verify", "--verbose", "--print-certs", str(apk)],
+                  check=True, capture_output=True, text=True
+              ).stdout
+              match = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F:]+)", sig)
+              cert = match.group(1).replace(":", "").upper() if match else ""
+              if cert != expected_cert:
+                  raise SystemExit(f"Unexpected signing certificate in {apk}: {cert}")
+
+              split_match = re.search(r"\bsplit='([^']+)'", badging)
+              split_name = split_match.group(1) if split_match else ""
+              if not split_name or split_name == "base":
+                  if base is not None:
+                      raise SystemExit("More than one base ChatGPT APK was found.")
+                  base = apk
+              else:
+                  splits.append(apk)
+
+              digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+              report.append(f"{badging}\\nSHA-256: {digest}\\nFile: {apk}\\n")
+
+          if base is None:
+              raise SystemExit("Could not identify the base ChatGPT APK.")
+          ordered = [base] + sorted(splits)
+          (root / "target-apks.json").write_text(json.dumps([str(x) for x in ordered], indent=2))
+          (root / "output" / "original-apk-verification.txt").write_text("\\n".join(report))
+          print(f"Verified package: {package} {version} ({version_code})")
+          print(f"Verified official signing certificate: {expected_cert}")
+          print(f"Base APK: {base.name}; split APKs: {len(splits)}")
+          PY
+
+      - name: Patch ChatGPT with embedded Flow module
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "chatgpt-flow"
+          targets = json.loads((root / "target-apks.json").read_text())
+          flow_apk = os.environ["FLOW_APK"]
+          jar = root / "tools" / "npatch.jar"
+          output = root / "output"
+          command = ["java", "-jar", str(jar), "-v", "--embed", flow_apk, *targets]
+          print("Running NPatch integrated mode with one API 102 module and",
+                len(targets), "official base/split APK(s).")
+          subprocess.run(command, cwd=output, check=True)
+
+          bundles = [p for p in root.rglob("*.apks") if "original" not in p.parts]
+          apks = [p for p in root.rglob("*npatched.apk") if "original" not in p.parts]
+          if len(bundles) == 1:
+              destination = output / f"ChatGPT-{os.environ['CHATGPT_VERSION']}-Flow-LiquidGlass-NPatch.apks"
+              destination.write_bytes(bundles[0].read_bytes())
+          elif len(apks) == 1:
+              destination = output / f"ChatGPT-{os.environ['CHATGPT_VERSION']}-Flow-LiquidGlass-NPatch.apk"
+              destination.write_bytes(apks[0].read_bytes())
+          else:
+              raise SystemExit(
+                  "Expected one patched APK or APKS bundle; found "
+                  f"{len(bundles)} APKS and {len(apks)} APK outputs."
+              )
+          print("Patched output:", destination)
+          PY
+
+      - name: Verify patched output and embedded module
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, io, os, pathlib, re, subprocess, zipfile
+
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "chatgpt-flow"
+          output = root / "output"
+          package = os.environ["CHATGPT_PACKAGE"]
+          version = os.environ["CHATGPT_VERSION"]
+          version_code = os.environ["CHATGPT_VERSION_CODE"]
+          flow_package = os.environ["FLOW_PACKAGE"]
+          flow_version = os.environ["FLOW_VERSION"]
+
+          patched_files = list(output.glob("*Flow-LiquidGlass-NPatch.apk")) + list(output.glob("*Flow-LiquidGlass-NPatch.apks"))
+          if len(patched_files) != 1:
+              raise SystemExit(f"Expected one patched output; found {len(patched_files)}")
+          patched = patched_files[0]
+          check_dir = root / "patched-check"
+          check_dir.mkdir(exist_ok=True)
+
+          if patched.suffix == ".apks":
+              with zipfile.ZipFile(patched) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit(f"Corrupt APKS entry: {bad}")
+                  archive.extractall(check_dir)
+          else:
+              (check_dir / "base.apk").write_bytes(patched.read_bytes())
+
+          apks = sorted(check_dir.rglob("*.apk"))
+          if not apks:
+              raise SystemExit("Patched bundle contains no APK files.")
+
+          patched_base = None
+          for apk in apks:
+              subprocess.run(["apksigner", "verify", "--verbose", "--print-certs", str(apk)],
+                             check=True, capture_output=True, text=True)
+              badging = subprocess.run(["aapt", "dump", "badging", str(apk)],
+                                        check=True, capture_output=True, text=True).stdout.splitlines()[0]
+              if f"package: name='{package}'" not in badging:
+                  continue
+              if f"versionCode='{version_code}'" not in badging or f"versionName='{version}'" not in badging:
+                  raise SystemExit(f"Patched ChatGPT version changed unexpectedly: {badging}")
+              patched_base = apk
+
+          if patched_base is None:
+              raise SystemExit("Patched base APK with expected package/version was not found.")
+
+          module_path = f"assets/npatch/modules/{flow_package}.apk"
+          with zipfile.ZipFile(patched_base) as archive:
+              names = set(archive.namelist())
+              if module_path not in names:
+                  raise SystemExit(f"Embedded Flow module missing: {module_path}")
+              module_bytes = archive.read(module_path)
+
+          module_zip = zipfile.ZipFile(io.BytesIO(module_bytes))
+          module_prop = module_zip.read("META-INF/xposed/module.prop").decode()
+          init_list = module_zip.read("META-INF/xposed/java_init.list").decode()
+          if "targetApiVersion=102" not in module_prop or "app.chatgpt.flow.FlowModule" not in init_list:
+              raise SystemExit("Embedded module metadata/entry point verification failed.")
+          (output / "embedded-flow-module.apk").write_bytes(module_bytes)
+
+          info = [
+              f"ChatGPT package: {package}",
+              f"ChatGPT version: {version} ({version_code})",
+              f"Flow module: {flow_package} {flow_version}",
+              f"Flow source commit: {os.environ['FLOW_COMMIT']}",
+              f"NPatch: {os.environ['NPATCH_VERSION']} integrated mode (--embed)",
+              f"Original app signer SHA-256: {os.environ['CHATGPT_CERT_SHA256']}",
+              f"Verified patched APK count: {len(apks)}",
+              "Patched package, signatures, and embedded API 102 module: PASS",
+              "",
+              "Installation note:",
+              "The patched app is re-signed by NPatch and cannot update the official signed installation.",
+              "Uninstalling the official app may erase local-only app data; confirm account sync and back up anything important first.",
+              "The Flow module is embedded; no LSPosed or NPatch Manager app should be needed.",
+              "",
+              "Runtime compatibility has not been tested on a physical device."
+          ]
+          (output / "BUILD_INFO.txt").write_text("\\n".join(info) + "\\n")
+
+          sums = []
+          for file in [patched, output / "embedded-flow-module.apk"]:
+              sums.append(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}")
+          (output / "SHA256SUMS.txt").write_text("\\n".join(sums) + "\\n")
+          print("\\n".join(info))
+          print("\\n".join(sums))
+          PY
+
+      - name: Upload compiled ChatGPT bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-Flow-LiquidGlass-1.2026.335-NPatch
+          path: |
+            ${ runner.temp }}/chatgpt-flow/output/*Flow-LiquidGlass-NPatch.*
+            ${ runner.temp }}/chatgpt-flow/output/BUILD_INFO.txt
+            ${ runner.temp }}/chatgpt-flow/output/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 1
