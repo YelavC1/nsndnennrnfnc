@@ -187,39 +187,82 @@ jobs:
           print(f"Base APK: {base.name}; split APKs: {len(splits)}")
           PY
 
-      - name: Patch ChatGPT with embedded Flow module
+      - name: Patch ChatGPT with embedded Flow module (Basic and High)
         shell: bash
         run: |
           python - <<'PY'
-          import json, os, pathlib, subprocess
+          import json, os, pathlib, subprocess, zipfile
 
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "chatgpt-flow"
+          original_xapk = root / "chatgpt.xapk"
           targets = json.loads((root / "target-apks.json").read_text())
           flow_apk = os.environ["FLOW_APK"]
           jar = root / "tools" / "npatch.jar"
           output = root / "output"
-          command = ["java", "-jar", str(jar), "-v", "--embed", flow_apk, *targets]
-          print("Running NPatch integrated mode with one API 102 module and",
-                len(targets), "official base/split APK(s).")
-          subprocess.run(command, cwd=output, check=True)
+          patch_variants = [("Basic", "1"), ("High", "2")]
+          expected_count = len(targets)
 
-          bundles = [p for p in root.rglob("*.apks") if "original" not in p.parts]
-          apks = [p for p in root.rglob("*npatched.apk") if "original" not in p.parts]
-          if len(bundles) == 1:
-              destination = output / f"ChatGPT-{os.environ['CHATGPT_VERSION']}-Flow-LiquidGlass-NPatch.apks"
-              destination.write_bytes(bundles[0].read_bytes())
-          elif len(apks) == 1:
-              destination = output / f"ChatGPT-{os.environ['CHATGPT_VERSION']}-Flow-LiquidGlass-NPatch.apk"
-              destination.write_bytes(apks[0].read_bytes())
-          else:
-              raise SystemExit(
-                  "Expected one patched APK or APKS bundle; found "
-                  f"{len(bundles)} APKS and {len(apks)} APK outputs."
+          for name, level in patch_variants:
+              variant_dir = output / name
+              variant_dir.mkdir(parents=True, exist_ok=True)
+
+              command = [
+                  "java", "-jar", str(jar), "-v", "-l", level,
+                  "--embed", flow_apk, *targets
+              ]
+              print(f"Running NPatch Integrated mode: {name} (signature compatibility level {level})")
+              subprocess.run(command, cwd=variant_dir, check=True)
+
+              patched_apks = sorted(variant_dir.glob("*-857-npatched.apk"))
+              if len(patched_apks) != expected_count:
+                  raise SystemExit(
+                      f"{name}: expected {expected_count} patched APKs, "
+                      f"found {len(patched_apks)}."
+                  )
+
+              for target in targets:
+                  expected = variant_dir / f"{pathlib.Path(target).stem}-857-npatched.apk"
+                  if not expected.is_file() or expected.stat().st_size == 0:
+                      raise SystemExit(f"{name}: missing patched split: {expected.name}")
+
+              xapk_path = output / (
+                  f"ChatGPT-{os.environ['CHATGPT_VERSION']}-"
+                  f"Flow-LiquidGlass-NPatch-{name}.xapk"
               )
-          print("Patched output:", destination)
+              with zipfile.ZipFile(original_xapk, "r") as source, \
+                   zipfile.ZipFile(xapk_path, "w", compression=zipfile.ZIP_STORED) as target_zip:
+                  for info in source.infolist():
+                      if info.is_dir():
+                          target_zip.writestr(info, b"")
+                          continue
+                      if info.filename.lower().endswith(".apk"):
+                          stem = pathlib.Path(info.filename).stem
+                          patched = variant_dir / f"{stem}-857-npatched.apk"
+                          if not patched.is_file():
+                              raise SystemExit(f"{name}: no patched APK for XAPK entry {info.filename}")
+                          target_zip.writestr(info.filename, patched.read_bytes(),
+                                               compress_type=zipfile.ZIP_STORED)
+                      else:
+                          target_zip.writestr(info, source.read(info.filename))
+
+              with zipfile.ZipFile(xapk_path, "r") as check:
+                  bad_entry = check.testzip()
+                  if bad_entry:
+                      raise SystemExit(f"{name}: corrupt XAPK entry: {bad_entry}")
+                  apk_entries = [entry for entry in check.namelist()
+                                 if entry.lower().endswith(".apk")]
+                  if len(apk_entries) != expected_count:
+                      raise SystemExit(
+                          f"{name}: repacked XAPK contains {len(apk_entries)} APKs, "
+                          f"expected {expected_count}."
+                      )
+                  if "manifest.json" not in check.namelist():
+                      raise SystemExit(f"{name}: original APKPure manifest.json is missing.")
+
+              print(f"{name} XAPK created: {xapk_path} ({xapk_path.stat().st_size} bytes)")
           PY
 
-      - name: Verify patched output and embedded module
+      - name: Verify both patched XAPK bundles and embedded Flow module
         shell: bash
         run: |
           python - <<'PY'
@@ -232,81 +275,131 @@ jobs:
           version_code = os.environ["CHATGPT_VERSION_CODE"]
           flow_package = os.environ["FLOW_PACKAGE"]
           flow_version = os.environ["FLOW_VERSION"]
+          flow_commit = os.environ["FLOW_COMMIT"]
+          original_cert = os.environ["CHATGPT_CERT_SHA256"]
 
-          patched_files = list(output.glob("*Flow-LiquidGlass-NPatch.apk")) + list(output.glob("*Flow-LiquidGlass-NPatch.apks"))
-          if len(patched_files) != 1:
-              raise SystemExit(f"Expected one patched output; found {len(patched_files)}")
-          patched = patched_files[0]
-          check_dir = root / "patched-check"
-          check_dir.mkdir(exist_ok=True)
-
-          if patched.suffix == ".apks":
-              with zipfile.ZipFile(patched) as archive:
-                  bad = archive.testzip()
-                  if bad:
-                      raise SystemExit(f"Corrupt APKS entry: {bad}")
-                  archive.extractall(check_dir)
-          else:
-              (check_dir / "base.apk").write_bytes(patched.read_bytes())
-
-          apks = sorted(check_dir.rglob("*.apk"))
-          if not apks:
-              raise SystemExit("Patched bundle contains no APK files.")
-
-          patched_base = None
-          for apk in apks:
-              subprocess.run(["apksigner", "verify", "--verbose", "--print-certs", str(apk)],
-                             check=True, capture_output=True, text=True)
-              badging = subprocess.run(["aapt", "dump", "badging", str(apk)],
-                                        check=True, capture_output=True, text=True).stdout.splitlines()[0]
-              if f"package: name='{package}'" not in badging:
-                  continue
-              if f"versionCode='{version_code}'" not in badging or f"versionName='{version}'" not in badging:
-                  raise SystemExit(f"Patched ChatGPT version changed unexpectedly: {badging}")
-              patched_base = apk
-
-          if patched_base is None:
-              raise SystemExit("Patched base APK with expected package/version was not found.")
-
-          module_path = f"assets/npatch/modules/{flow_package}.apk"
-          with zipfile.ZipFile(patched_base) as archive:
-              names = set(archive.namelist())
-              if module_path not in names:
-                  raise SystemExit(f"Embedded Flow module missing: {module_path}")
-              module_bytes = archive.read(module_path)
-
-          module_zip = zipfile.ZipFile(io.BytesIO(module_bytes))
-          module_prop = module_zip.read("META-INF/xposed/module.prop").decode()
-          init_list = module_zip.read("META-INF/xposed/java_init.list").decode()
-          if "targetApiVersion=102" not in module_prop or "app.chatgpt.flow.FlowModule" not in init_list:
-              raise SystemExit("Embedded module metadata/entry point verification failed.")
-          (output / "embedded-flow-module.apk").write_bytes(module_bytes)
-
-          info = [
+          build_info = [
               f"ChatGPT package: {package}",
               f"ChatGPT version: {version} ({version_code})",
               f"Flow module: {flow_package} {flow_version}",
-              f"Flow source commit: {os.environ['FLOW_COMMIT']}",
+              f"Flow source commit: {flow_commit}",
               f"NPatch: {os.environ['NPATCH_VERSION']} integrated mode (--embed)",
-              f"Original app signer SHA-256: {os.environ['CHATGPT_CERT_SHA256']}",
-              f"Verified patched APK count: {len(apks)}",
-              "Patched package, signatures, and embedded API 102 module: PASS",
+              f"Original app signer SHA-256: {original_cert}",
+              "Input bundle: APKPure XAPK; original APK package, version and signer verified before patching.",
+              "The module is embedded in the base APK at assets/npatch/modules/<package>.apk.",
+              "Basic uses signature compatibility level 1; High uses level 2.",
+              "Every split APK is individually signed and checked after patching.",
               "",
-              "Installation note:",
-              "The patched app is re-signed by NPatch and cannot update the official signed installation.",
+              "Installation notes:",
+              "Both outputs are XAPK bundles; install with SAI or another XAPK/split-APK installer.",
+              "The patched package is re-signed by NPatch and cannot update the official signed installation.",
               "Uninstalling the official app may erase local-only app data; confirm account sync and back up anything important first.",
               "The Flow module is embedded; no LSPosed or NPatch Manager app should be needed.",
               "",
-              "Runtime compatibility has not been tested on a physical device."
+              "Runtime compatibility and login were not tested on a physical device."
           ]
-          (output / "BUILD_INFO.txt").write_text("\\n".join(info) + "\\n")
 
           sums = []
-          for file in [patched, output / "embedded-flow-module.apk"]:
-              sums.append(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}")
-          (output / "SHA256SUMS.txt").write_text("\\n".join(sums) + "\\n")
-          print("\\n".join(info))
-          print("\\n".join(sums))
+          module_bytes_for_export = None
+          expected_archive_entries = None
+
+          for name, level in [("Basic", "1"), ("High", "2")]:
+              xapk = output / f"ChatGPT-{version}-Flow-LiquidGlass-NPatch-{name}.xapk"
+              if not xapk.is_file() or xapk.stat().st_size < 100_000_000:
+                  raise SystemExit(f"{name}: XAPK missing or unexpectedly small: {xapk}")
+
+              check_dir = root / f"patched-check-{name.lower()}"
+              check_dir.mkdir(exist_ok=True)
+              apk_paths = []
+
+              with zipfile.ZipFile(xapk, "r") as archive:
+                  bad_entry = archive.testzip()
+                  if bad_entry:
+                      raise SystemExit(f"{name}: XAPK ZIP integrity failed at {bad_entry}")
+                  entries = archive.namelist()
+                  apk_entries = [entry for entry in entries if entry.lower().endswith(".apk")]
+                  if len(apk_entries) != 20:
+                      raise SystemExit(f"{name}: expected 20 APK entries, found {len(apk_entries)}")
+                  if "manifest.json" not in entries:
+                      raise SystemExit(f"{name}: manifest.json missing")
+                  for entry in apk_entries:
+                      destination = check_dir / pathlib.Path(entry).name
+                      destination.write_bytes(archive.read(entry))
+                      apk_paths.append(destination)
+
+              patched_base = None
+              for apk in apk_paths:
+                  subprocess.run(
+                      ["apksigner", "verify", "--verbose", "--print-certs", str(apk)],
+                      check=True, capture_output=True, text=True
+                  )
+                  badging = subprocess.run(
+                      ["aapt", "dump", "badging", str(apk)],
+                      check=True, capture_output=True, text=True
+                  ).stdout.splitlines()[0]
+
+                  if f"package: name='{package}'" not in badging:
+                      raise SystemExit(f"{name}: unexpected package in {apk.name}: {badging}")
+                  if f"versionCode='{version_code}'" not in badging:
+                      raise SystemExit(f"{name}: wrong version code in {apk.name}: {badging}")
+
+                  split_match = re.search(r"\bsplit='([^']+)'", badging)
+                  split_name = split_match.group(1) if split_match else ""
+                  is_base = not split_name or split_name == "base"
+                  if is_base:
+                      if f"versionName='{version}'" not in badging:
+                          raise SystemExit(f"{name}: wrong base version: {badging}")
+                      if patched_base is not None:
+                          raise SystemExit(f"{name}: more than one base APK found")
+                      patched_base = apk
+                  elif "versionName=''" not in badging and f"versionName='{version}'" not in badging:
+                      raise SystemExit(f"{name}: unexpected split version name: {badging}")
+
+              if patched_base is None:
+                  raise SystemExit(f"{name}: patched ChatGPT base APK not found")
+
+              module_path = f"assets/npatch/modules/{flow_package}.apk"
+              with zipfile.ZipFile(patched_base, "r") as base_archive:
+                  if module_path not in base_archive.namelist():
+                      raise SystemExit(f"{name}: embedded Flow module missing: {module_path}")
+                  module_bytes = base_archive.read(module_path)
+
+              module_zip = zipfile.ZipFile(io.BytesIO(module_bytes))
+              module_prop = module_zip.read("META-INF/xposed/module.prop").decode()
+              init_list = module_zip.read("META-INF/xposed/java_init.list").decode()
+              scope_list = module_zip.read("META-INF/xposed/scope.list").decode()
+              if "targetApiVersion=102" not in module_prop:
+                  raise SystemExit(f"{name}: embedded module is not libxposed API 102")
+              if "app.chatgpt.flow.FlowModule" not in init_list:
+                  raise SystemExit(f"{name}: Flow entry point is missing")
+              if package not in scope_list:
+                  raise SystemExit(f"{name}: ChatGPT package is not in the module scope")
+
+              if module_bytes_for_export is None:
+                  module_bytes_for_export = module_bytes
+              elif module_bytes_for_export != module_bytes:
+                  raise SystemExit("Basic and High builds contain different Flow module binaries")
+
+              digest = hashlib.sha256(xapk.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {xapk.name}")
+              build_info.append(
+                  f"{name}: PASS — signature compatibility level {level}, "
+                  f"{len(apk_paths)} patched APK parts, embedded Flow verified"
+              )
+              print(f"{name}: verified {xapk.name}, {digest}")
+
+          if module_bytes_for_export is None:
+              raise SystemExit("No embedded Flow module was verified.")
+
+          module_file = output / "embedded-flow-module.apk"
+          module_file.write_bytes(module_bytes_for_export)
+          sums.append(f"{hashlib.sha256(module_bytes_for_export).hexdigest()}  {module_file.name}")
+
+          info_file = output / "BUILD_INFO.txt"
+          info_file.write_text("\n".join(build_info) + "\n")
+          (output / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n")
+          print("\n".join(build_info))
+          print("\n".join(sums))
           PY
 
       - name: Upload compiled ChatGPT bundle
