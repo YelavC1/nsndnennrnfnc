@@ -106,10 +106,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/chatgpt-flow/original" "$RUNNER_TEMP/chatgpt-flow/output"
           curl --fail --location --retry 5 --retry-delay 3 --connect-timeout 30 \
             --user-agent 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' \
-            'https://d.apkpure.com/b/XAPK/com.openai.chatgpt?version=1.2026.335' \
+            'https://d.apkpure.com/b/XAPK/com.openai.chatgpt?version=latest' \
             --output "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk"
           test -s "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk"
-          unzip -t "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" >/dev/null
+          if ! unzip -t "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" >/dev/null 2>&1; then
+            echo 'APKPure returned a non-XAPK response; inspecting headers and body:'
+            file "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" || true
+            head -c 1200 "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" || true
+            exit 1
+          fi
           sha256sum "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" \
             | tee "$RUNNER_TEMP/chatgpt-flow/output/source-xapk.sha256"
           unzip -q "$RUNNER_TEMP/chatgpt-flow/chatgpt.xapk" \
