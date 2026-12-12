@@ -87,7 +87,7 @@ jobs:
             "$RUNNER_TEMP/chatgpt-flow/flow/package/unknown/META-INF/xposed/scope.list"
 
       - name: Compile Flow module and run upstream tests
-        working-directory: ${ runner.temp }}/chatgpt-flow/flow
+        working-directory: ${{ runner.temp }}}/chatgpt-flow/flow
         shell: bash
         run: |
           python build.py \
@@ -303,8 +303,8 @@ jobs:
         with:
           name: ChatGPT-Flow-LiquidGlass-1.2026.335-NPatch
           path: |
-            ${ runner.temp }}/chatgpt-flow/output/*Flow-LiquidGlass-NPatch.*
-            ${ runner.temp }}/chatgpt-flow/output/BUILD_INFO.txt
-            ${ runner.temp }}/chatgpt-flow/output/SHA256SUMS.txt
+            ${{ runner.temp }}}/chatgpt-flow/output/*Flow-LiquidGlass-NPatch.*
+            ${{ runner.temp }}}/chatgpt-flow/output/BUILD_INFO.txt
+            ${{ runner.temp }}}/chatgpt-flow/output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 1
