@@ -147,8 +147,16 @@ jobs:
               ).stdout.splitlines()[0]
               if f"package: name='{package}'" not in badging:
                   continue
-              if f"versionCode='{version_code}'" not in badging or f"versionName='{version}'" not in badging:
-                  raise SystemExit(f"Wrong ChatGPT version in {apk}: {badging}")
+              if f"versionCode='{version_code}'" not in badging:
+                  raise SystemExit(f"Wrong ChatGPT version code in {apk}: {badging}")
+
+              split_match = re.search(r"\bsplit='([^']+)'", badging)
+              split_name = split_match.group(1) if split_match else ""
+              is_base = not split_name or split_name == "base"
+              if is_base and f"versionName='{version}'" not in badging:
+                  raise SystemExit(f"Wrong ChatGPT base version name in {apk}: {badging}")
+              if not is_base and "versionName=''" not in badging and f"versionName='{version}'" not in badging:
+                  raise SystemExit(f"Unexpected split version name in {apk}: {badging}")
 
               sig = subprocess.run(
                   ["apksigner", "verify", "--verbose", "--print-certs", str(apk)],
@@ -159,9 +167,7 @@ jobs:
               if cert != expected_cert:
                   raise SystemExit(f"Unexpected signing certificate in {apk}: {cert}")
 
-              split_match = re.search(r"\bsplit='([^']+)'", badging)
-              split_name = split_match.group(1) if split_match else ""
-              if not split_name or split_name == "base":
+              if is_base:
                   if base is not None:
                       raise SystemExit("More than one base ChatGPT APK was found.")
                   base = apk
