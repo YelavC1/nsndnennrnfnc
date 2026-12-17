@@ -114,17 +114,32 @@ Opexless сейчас получен из APK Opexgram 13.4.6-beta11. Досту
 
 Вывод: WidgetSandbox сохранить как отдельный ограниченный renderer/runtime. Полноценный ExteraGram-compatible plugin engine реализовать отдельным host-side компонентом, который получает реальные точки интеграции в Telegram-клиент. Не выполнять код хуков внутри WidgetSandbox и не ослаблять его изоляцию ради иллюзии совместимости.
 
-### 3.3. Первые кандидаты для host hooks
+### 3.3. Подтверждённые точки host integration в Opexless
 
-В Opexless DEX/JADX обнаружены соответствующие классы Telegram:
+Сопоставлены исходные Smali Opexless и соответствующие upstream-вставки ExteraGram. Три основных host entrypoints совпадают по имени и дескриптору:
 
-- org.telegram.tgnet.ConnectionsManager — sendRequest, typed requests и сетевые callbacks;
-- org.telegram.messenger.MessagesController — обработка массивов обновлений, users/chats, обновление интерфейса;
-- org.telegram.messenger.SendMessagesHelper — отправка сообщения и подготовка/выполнение отправки;
-- org.telegram.messenger.NotificationCenter — события приложения;
-- org.telegram.messenger.MessagesStorage — хранение и фоновые операции.
+| Назначение | Opexless class / method | Подтверждённый Smali-дескриптор |
+|---|---|---|
+| Request pipeline | org.telegram.tgnet.ConnectionsManager.sendRequestInternal | (TLObject; RequestDelegate; RequestDelegateTimestamp; QuickAckDelegate; WriteToSocketDelegate; int; int; int; boolean; int) -> void |
+| Отдельное обновление | org.telegram.messenger.MessagesController.processUpdateArray | (ArrayList; ArrayList; ArrayList; boolean; int) -> boolean |
+| Контейнер updates | org.telegram.messenger.MessagesController.processUpdates | (TLRPC.Updates; boolean) -> void |
+| Отправка сообщения | org.telegram.messenger.SendMessagesHelper.sendMessage(SendMessageParams) | (SendMessagesHelper.SendMessageParams) -> void |
 
-Это кандидаты для анализа, не утверждённые hook signatures. Перед подключением каждого API нужно проверить оригинальный Smali-дескриптор, перегрузки, потоки выполнения, account ID, обработку исключений и влияние на штатный код. Особенно важно не подменить сетевые callbacks так, чтобы потерять оригинальное завершение запроса.
+Это точные имена типов из Smali, не упрощённые Java signatures. В частности, Opexless уже содержит SendMessageParams overload, который использует и ExteraGram.
+
+Upstream ExteraGram вставляет базовые вызовы в host code в следующих местах:
+
+1. Перед сериализацией TLObject в ConnectionsManager.sendRequestInternal вызывается pre-request hook. Возврат null отменяет запрос; completion callback получает null/null на штатной stage queue. Если request изменён, сериализуется уже изменённый объект.
+2. Перед выдачей response/error вызывается post-request hook. Callback вызывающей стороны получает преобразованный response/error, а обычная очередь выполнения и освобождение ресурсов сохраняются.
+3. В MessagesController.processUpdates вызывается hook для всего TLRPC.Updates; возврат null отменяет обработку контейнера.
+4. В цикле MessagesController.processUpdateArray вызывается hook для каждого TLRPC.Update; возврат null пропускает конкретное обновление.
+5. В начале SendMessagesHelper.sendMessage(SendMessageParams) вызывается hook отправки. Возврат null отменяет отправку; иначе штатная обработка продолжает работать с изменённым SendMessageParams.
+
+Следствие: базовые hooks запросов, ответов, updates и отправки следует интегрировать непосредственно в указанные host методы по образцу ExteraGram. Для этого не нужно пытаться имитировать каждое событие через Xposed. LSPlant/Xposed-совместимый runtime нужен отдельно для пользовательских произвольных method hooks из SDK.
+
+Дополнительные классы для будущих событий: org.telegram.messenger.NotificationCenter и MessagesStorage. Их не подключать автоматически: сначала определить точные SDK-контракты и соответствующие upstream hook semantics.
+
+Перед внесением Smali-патчей нужно ещё раз проверить полный control flow соответствующего метода, включая try/catch, очередь, account ID, null path, resource ownership и callbacks. Совпадение дескриптора само по себе не доказывает, что вставку можно сделать в произвольной инструкции безопасно.
 
 ## 4. Зависимости, необходимые для совместимого движка
 
