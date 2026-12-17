@@ -6,89 +6,69 @@
   "min_sdk": 23,
   "target_sdk": 36,
   "compile_sdk": 36,
-  "android_gradle_plugin_metadata": "9.5.2",
   "sha256": "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451",
   "apk_entries": 7565,
   "uncompressed_bytes": 232338753,
   "resources": {
-    "file_count": 7146,
+    "total_xml_including_manifest": 896,
     "decoded_binary_xml": 895,
-    "valid_src_main_xml": 944,
+    "manifest_xml": 1,
+    "all_decoded_xml_valid": true,
+    "file_count": 7146,
+    "global_resource_strings": 7281,
+    "unique_resource_ids": 3952,
+    "resource_variants_indexed": 8559,
+    "references_annotated": 1205,
+    "unresolved_typed_references": 214,
     "assets": 264,
     "native_libraries": 16,
-    "abis": [
-      "arm64-v8a",
-      "armeabi-v7a",
-      "x86",
-      "x86_64"
-    ],
-    "resolved_references": 1216,
-    "unresolved_references": 227
-  },
-  "manifest_components": {
-    "permissions": 70,
-    "features": 12,
-    "activities": 21,
-    "services": 34,
-    "receivers": 26,
-    "providers": 6,
-    "application_class": "org.telegram.messenger.ApplicationLoaderImpl"
+    "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
   },
   "dex": {
     "files": 5,
     "classes": 27892,
     "method_ids": 245973,
     "encoded_methods": 200591,
+    "encoded_fields": 140658,
     "methods_with_code": 194350,
+    "code_item_parse_errors": 0,
+    "header_size_checks_pass": true,
+    "sha1_checks_pass": true,
+    "adler32_checks_pass": true,
+    "java_source_decompilation_complete": false,
+    "deobfuscation_mapping_available": false,
     "plugin_class_hits": 0,
-    "plugin_method_hits": 0,
-    "identified_opexgram_surface": {
-      "owner_classes": 11,
-      "owner_or_method_name_hits": 71,
-      "report": "reconstruction/identified-opexgram-surface.md",
-      "native_methods": [
-        "ageClientKeyNative",
-        "appHashNative",
-        "earlyAccessEnforcedNative"
-      ],
-      "native_library": "libtmessages.49.so",
-      "abis": [
-        "arm64-v8a",
-        "armeabi-v7a",
-        "x86",
-        "x86_64"
-      ]
-    }
+    "plugin_method_hits": 0
   },
-  "verification": {
-    "passed": 24,
-    "failed": 0
+  "signature": {
+    "jarsigner_v1_verified": true,
+    "certificate_self_signed": true,
+    "trusted_public_ca_chain": false,
+    "android_v2_v3_apksigner_checked": false
   },
   "archive": {
-    "name": "Opexgram-13.4.6-beta11-reconstructed.tar.zst",
+    "name": "Opexgram-13.4.6-beta11-decompilation.tar.zst",
     "delivered_in_chat": true,
     "stored_in_repository": false
   },
   "build_verified": false,
   "plugin_runtime_integrated": false,
   "limitations": [
-    "No original Java/Kotlin sources in APK",
-    "No original Gradle scripts or dependency declarations",
-    "No R8/ProGuard mapping",
-    "DEX not decompiled to Java/Smali in the current environment",
-    "Native code sources are not present",
-    "No Gradle/aapt2 build or device install test",
-    "Plugin UI, runtime, static scanner, permission enforcement and audit log not yet integrated"
+    "APK does not contain original Java/Kotlin sources.",
+    "APK does not contain original Gradle scripts or dependency declarations.",
+    "No R8/ProGuard mapping is present.",
+    "DEX is extracted and indexed but not yet decompiled to Java/Smali in the current environment.",
+    "Native library source code is not present.",
+    "No Gradle/aapt2 build or device installation test has been completed.",
+    "Plugin UI, runtime, static scanner, permission enforcement and audit log are not integrated."
   ],
-  "integration_candidates": {
-    "report": "reconstruction/plugin-integration-candidates.md",
-    "app_init": "org.telegram.messenger.ApplicationLoader.postInitApplication()",
-    "settings_ui": [
-      "org.telegram.ui.SettingsActivity.createView(Context)",
-      "org.telegram.ui.SettingsActivity.onClick(UItem, View, int, float, float)",
-      "org.telegram.ui.SettingsActivity.presentSettingFragment(BaseFragment)"
-    ],
-    "verified_patch_offsets": false,
-    "decompilation_required": true
+  "decompiler": {
+    "tool": "JADX",
+    "latest_identified_release": "1.5.7",
+    "release_date": "2026-11-18",
+    "release_archive_sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+    "release_download_in_current_runtime": false,
+    "runner": "decompiler/run-jadx.sh",
+    "run_status": "pending"
   }
 }
