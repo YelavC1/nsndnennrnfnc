@@ -1,6 +1,12 @@
 name: Opexgram APK reverse engineering
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-reverse-engineering.yml"
+      - "decompiler/**"
+      - "tools/apk_inventory.py"
   release:
     types: [published]
   workflow_dispatch:
@@ -10,7 +16,7 @@ on:
         required: true
         type: string
       apk_asset_name:
-        description: "Exact APK asset filename"
+        description: "Preferred APK asset filename"
         required: false
         default: "Opexgram-13.4.6-beta11.apk"
         type: string
@@ -24,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: opexgram-apk-${{ github.event.release.tag_name || inputs.release_tag || github.run_id }}
+  group: opexgram-apk-${{ github.event.release.tag_name || inputs.release_tag || 'opexgram-apk' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,12 +42,14 @@ jobs:
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+      RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name || 'opexgram-apk' }}
       APK_ASSET_NAME: ${{ inputs.apk_asset_name || 'Opexgram-13.4.6-beta11.apk' }}
       EXPECTED_SHA256: ${{ inputs.expected_sha256 || '41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451' }}
     steps:
       - name: Checkout reconstruction workspace
         uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Set up Java
         uses: actions/setup-java@v6
@@ -59,26 +67,53 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
           mkdir -p output
 
-      - name: Download original APK from this repository's release
+      - name: Locate and download original APK from Release
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "$RELEASE_TAG" ]]; then
-            echo "::error::No release tag. Publish a GitHub Release with the APK attached, or run workflow_dispatch with release_tag."
+            echo "::error::No release tag supplied."
             exit 1
           fi
+
+          RELEASE_JSON="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)"
+          echo "Release assets (name, bytes):"
+          printf '%s\n' "$RELEASE_JSON" | jq -r '.assets[]? | [.name, (.size | tostring)] | @tsv' | tee output/release-assets.tsv
+
+          SELECTED_ASSET="$(printf '%s' "$RELEASE_JSON" | jq -r --arg preferred "$APK_ASSET_NAME" '.assets[]? | select(.name == $preferred) | .name' | head -n 1)"
+          if [[ -z "$SELECTED_ASSET" ]]; then
+            mapfile -t APK_CANDIDATES < <(printf '%s' "$RELEASE_JSON" | jq -r '.assets[]? | select(.name | ascii_downcase | endswith(".apk")) | .name')
+            if [[ "${#APK_CANDIDATES[@]}" -eq 1 ]]; then
+              SELECTED_ASSET="${APK_CANDIDATES[0]}"
+              echo "::notice::Preferred name not present; using the only APK asset: $SELECTED_ASSET"
+            elif [[ "${#APK_CANDIDATES[@]}" -eq 0 ]]; then
+              echo "::error::No .apk asset is attached to release $RELEASE_TAG. See output/release-assets.tsv."
+              exit 1
+            else
+              printf 'Multiple APK assets found:\n%s\n' "${APK_CANDIDATES[@]}"
+              echo "::error::Multiple APK assets found and none matches the preferred name. Set apk_asset_name explicitly."
+              exit 1
+            fi
+          fi
+
           mkdir -p input
           gh release download "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern "$APK_ASSET_NAME" \
+            --pattern "$SELECTED_ASSET" \
             --dir input
+
+          DOWNLOADED_APK="input/$SELECTED_ASSET"
+          test -s "$DOWNLOADED_APK"
+          if [[ "$SELECTED_ASSET" != "$APK_ASSET_NAME" ]]; then
+            cp -- "$DOWNLOADED_APK" "input/$APK_ASSET_NAME"
+          fi
           APK="input/$APK_ASSET_NAME"
-          test -s "$APK"
           ACTUAL_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           printf '%s  %s\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check -
           {
             echo "release_tag=$RELEASE_TAG"
-            echo "asset_name=$APK_ASSET_NAME"
+            echo "selected_asset=$SELECTED_ASSET"
+            echo "normalized_asset_name=$APK_ASSET_NAME"
             echo "sha256=$ACTUAL_SHA256"
             stat --printf='size_bytes=%s\n' "$APK"
           } | tee output/input-apk.txt
