@@ -1,46 +1,39 @@
-# Opexgram 13.4.6-beta11 — APK-only reconstruction
+# Opexgram 13.4.6-beta11 — APK reverse-engineering workspace
 
-Источник проекта — только пользовательский APK. Неофициальные исходники и фанатские форки не использовались как основа.
+Единственный источник — пользовательский APK. Неофициальные исходники и фанатские форки не используются как основа.
 
 ## Входной APK
 
-- Package: com.opexgram.messenger
-- Version: 13.4.6-beta11 / versionCode 74219
-- minSdk / targetSdk / compileSdk: 23 / 36 / 36
-- Android Gradle Plugin metadata: 9.5.2
-- SHA-256: 41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451
+- Package: `com.opexgram.messenger`
+- Version: `13.4.6-beta11` / versionCode `74219`
+- minSdk / targetSdk / compileSdk: `23 / 36 / 36`
+- SHA-256: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
 
-## Восстановлено
+## Восстановлено и проверено
 
-- Читаемый AndroidManifest.xml.
-- 7,146 файловых ресурсов с именами и конфигурациями из resources.arsc.
-- 895 бинарных XML декодированы в читаемый XML; оригинальные бинарные копии сохранены.
-- 264 assets, 16 native libraries для четырёх ABI.
-- Все пять оригинальных DEX, resources.arsc, META-INF и дополнительные APK entries.
-- Индексы DEX классов/методов/строк, resource index и скрипты воспроизведения проверки.
+- Все **7,565** APK entries извлечены в отдельную реконструкцию.
+- 5 DEX: **27,892** class definitions, **245,973** method IDs, **200,591** encoded methods, **140,658** encoded fields.
+- Для **194,350** методов с кодом проиндексированы code_item headers; ошибок разбора — 0.
+- Все 5 DEX прошли проверки file_size, SHA-1 signature и Adler-32 checksum.
+- Все 896 binary XML (895 resource XML + AndroidManifest.xml) декодированы в читаемый XML и проходят XML parser.
+- Из resources.arsc проиндексированы 3,952 resource IDs и 7,281 global strings; 1,205 ссылок в XML сопоставлены с именами, 214 оставлены как raw references.
+- Сохранены 264 assets и 16 native ELF libraries для arm64-v8a, armeabi-v7a, x86 и x86_64.
+- APK JAR/v1 signature проверена jarsigner; сертификат самоподписан и не привязан к общедоверенному CA.
 
-Полное дерево и исходный APK находятся в отдельном проверенном архиве Opexgram-13.4.6-beta11-reconstructed.tar.zst, переданном в чате. Архив около 211 MiB; распакованное дерево около 417 MiB.
+## Полный локальный пакет восстановления
 
-## Проверка
+В чате передан архив `Opexgram-13.4.6-beta11-decompilation.tar.zst` с оригинальным APK, всеми извлечёнными файлами, декодированными XML, таблицами классов/методов/полей, индексом code items, ресурсной картой и инструментами воспроизведения.
 
-Последний контрольный прогон: 24 проверки пройдены, 0 ошибок. Включены SHA-256 APK, ZIP CRC, совпадение всех 7,565 APK entries, все ресурсы, XML, assets, native libraries и DEX. Отчёт recovery/verification-report.json находится в архиве реконструкции.
+Сводка и ограничения: [RECONSTRUCTION.md](RECONSTRUCTION.md).
 
-DEX inventory: 27,892 класса, 245,973 глобальных method IDs, 200,591 методов из class_data, 194,350 методов с кодом.
+## Java/Kotlin decompilation status
 
-## Ограничения
+**JADX ещё не запускался:** текущая среда не содержит JADX/apktool/aapt2 и не может скачать бинарные релизы из-за отсутствия сетевого доступа. DEX не выдаются за Java-исходники. В `decompiler/` добавлен скрипт, который на машине с сетью скачивает официальный JADX 1.5.7, проверяет SHA-256 архива и запускает декомпиляцию всех DEX.
 
-Это APK-only reconstruction, не готовый Android Studio/Gradle source project. APK не содержит оригинальные Java/Kotlin, Gradle scripts, dependency declarations или R8/ProGuard mapping. DEX сохранены и проиндексированы, но здесь ещё не декомпилированы в Java/Smali. Native .so — скомпилированные бинарные файлы. Некоторые сложные styles/attrs/arrays сохранены в resource index, но не пересозданы полностью как исходные values XML. Gradle/aapt2 сборка и установка реконструированного APK не выполнялись.
+Decompilation output будет приближённым Java-кодом. Точные исходные имена, комментарии, Gradle scripts и R8/ProGuard mapping не находятся в APK.
 
-## Плагины
+## Плагинная система
 
-Распознаваемая система плагинов не обнаружена в class/method index APK; из-за обфускации это не абсолютное доказательство её отсутствия. Движок, каталог, статический анализ перед установкой, enforcement разрешений и аудит действий ещё не интегрированы. UI без рабочего runtime не будет считаться завершённой интеграцией.
+Распознаваемая плагинная система по DEX-индексам не обнаружена, но обфускация не позволяет считать это абсолютным доказательством отсутствия. Движок, каталог, статический анализ перед установкой, enforcement разрешений и аудит действий пока не интегрированы.
 
-См. RECONSTRUCTION.md и reconstruction/reconstruction-summary.json.
-
-## Проверка архива реконструкции
-
-SHA-256 файла Opexgram-13.4.6-beta11-reconstructed.tar.zst (передан отдельно в чате):
-
-`63ac73385fada656fe5823040e663f9dd028e909f9909ede241754b1af044c71`
-
-Дополнительная карта потенциальных точек интеграции: [plugin-integration-candidates.md](reconstruction/plugin-integration-candidates.md). Это только кандидаты по индексам сигнатур, не подтверждённые места патча.
+Следующий проверяемый этап: выполнить JADX, разобрать отчёт ошибок, восстановить baseline Gradle build и только затем интегрировать runtime/permission gates.
