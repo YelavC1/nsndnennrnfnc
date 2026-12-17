@@ -1,0 +1,7 @@
+# APK and reconstructed binary payloads are delivered as a separate archive
+*.apk
+*.tar.zst
+*.zip
+.gradle/
+build/
+local.properties

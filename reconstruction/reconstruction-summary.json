@@ -1,0 +1,41 @@
+{
+  "input_apk": "Opexgram-13.4.6-beta11.apk",
+  "sha256": "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451",
+  "package": "com.opexgram.messenger",
+  "version_name": "13.4.6-beta11",
+  "version_code": 74219,
+  "min_sdk": 23,
+  "target_sdk": 36,
+  "compile_sdk": 36,
+  "apk_zip_entries": 7565,
+  "apk_uncompressed_bytes": 232338753,
+  "dex_files": 5,
+  "dex_classes": 27892,
+  "dex_methods": 200591,
+  "dex_methods_with_code": 194350,
+  "source_resource_files_recovered": 7125,
+  "source_resource_missing_files": 0,
+  "source_resource_xml_files": 893,
+  "source_resource_xml_parse_ok": 893,
+  "source_resource_xml_parse_failed": 0,
+  "resource_reference_check": {
+    "unique_references": 854,
+    "total_references": 1375,
+    "unresolved_app_resource_references": 0
+  },
+  "native_library_files": 16,
+  "abis": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "x86",
+    "x86_64"
+  ],
+  "limitations": [
+    "APK does not contain Java/Kotlin sources",
+    "APK does not contain Gradle project files",
+    "no R8/ProGuard mapping",
+    "DEX listings are not Java source or verified Smali",
+    "aapt2/Gradle build not run",
+    "plugin system not integrated yet"
+  ]
+}
