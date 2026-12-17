@@ -1,54 +1,62 @@
-# Opexgram 13.4.6-beta11 — APK reverse-engineering workspace
+<!-- opexless project identity -->
+<p align="center">
+  <img src="brand/opexless-icon.webp" width="176" height="176" alt="opexless app icon">
+</p>
 
-Единственный источник — пользовательский APK. Неофициальные исходники и фанатские форки не используются как основа.
+<h1 align="center">opexless</h1>
 
-## Входной APK
+<p align="center">
+  Android Telegram client reconstructed from the Opexgram 13.4.6-beta11 APK.
+  <br>
+  Permanent Android application ID: <code>com.opexless.dev</code>.
+</p>
 
-- Package: `com.opexgram.messenger`
-- Version: `13.4.6-beta11` / versionCode `74219`
-- minSdk / targetSdk / compileSdk: `23 / 36 / 36`
-- SHA-256: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
-- Размер: `103,896,481 bytes`
+<p align="center">
+  <a href="https://github.com/YelavC1/nsndnennrnfnc/releases">
+    <img alt="release" src="https://img.shields.io/badge/release-13.4.6--beta11-blue?logo=github">
+  </a>
+  <img alt="package" src="https://img.shields.io/badge/package-com.opexless.dev-2f80ed?logo=android">
+  <a href="https://github.com/YelavC1/nsndnennrnfnc/actions/workflows/build-opexless.yml">
+    <img alt="build" src="https://github.com/YelavC1/nsndnennrnfnc/actions/workflows/build-opexless.yml/badge.svg">
+  </a>
+</p>
 
-## Восстановлено и проверено
+---
 
-- Все **7,565** APK entries извлечены в отдельную реконструкцию.
-- 5 DEX: **27,892** class definitions, **245,973** method IDs, **200,591** encoded methods, **140,658** encoded fields.
-- Для **194,350** методов с кодом проиндексированы code_item headers; ошибок разбора — 0.
-- Все 5 DEX прошли проверки file_size, SHA-1 signature и Adler-32 checksum.
-- Все 896 binary XML (895 resource XML + AndroidManifest.xml) декодированы в читаемый XML и проходят XML parser.
-- Из resources.arsc проиндексированы 3,952 resource IDs и 7,281 global strings; 1,205 ссылок в XML сопоставлены с именами, 214 оставлены как raw references.
-- Сохранены 264 assets и 16 native ELF libraries для arm64-v8a, armeabi-v7a, x86 и x86_64.
-- Android `apksigner` успешно проверил подпись: v1=true, v2=true; v3/v3.1/v4 отсутствуют. Обнаружены предупреждения о незакреплённых подписью ресурсах внутри META-INF; полный отчёт находится в Actions artifact.
+## Project
 
-## Java-like source и decoded APK
+**opexless** is the permanent name for this reconstruction. The installable APK is named `opexless.apk`, and Android identifies it as `com.opexless.dev`.
 
-GitHub Actions run **50135335355** завершился успешно. Артефакт содержит:
-- **13,851 Java-файл** от JADX 1.5.7;
-- Apktool 3.0.3 decoded resources, AndroidManifest и smali;
-- inventory, версии инструментов, SHA-256, apksigner report;
-- подробный JADX log с перечислением проблемных методов.
+The original Opexgram APK remains the immutable source input. This repository does not use unofficial forks as a source tree. JADX output is an analysis aid; original DEX/Smali remains authoritative where decompilation is incomplete.
 
-JADX завершил обработку с кодом **3**: 222 метода/узла не удалось корректно декомпилировать. Остальные Java-файлы сохранены, но это приближённая реконструкция, а не оригинальные исходники и не гарантия компилируемого проекта. Крупные проблемы в логе: Type inference update limit, Types fix/NullPointerException, RegionMaker overflow, UnsupportedOperationException и ошибки обработки exception handlers. Повторный запуск с подробным журналированием подтвердил, что это ограничения восстановления отдельных методов, а не повреждение APK.
+## Source APK
 
-**Скачать результат:** [GitHub Actions artifact](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50135335355/artifacts/17152783438) (около 264 MiB; хранится до 31 декабря 2026 года). SHA-256 ZIP: `710b1cdd7cbc837142987016e7f921da9edb9cdeeef171df0b9d922a40d8f586`.
+| Property | Value |
+|---|---|
+| Original package | `com.opexgram.messenger` |
+| Source version | `13.4.6-beta11` / `74219` |
+| minSdk / targetSdk / compileSdk | `23 / 36 / 36` |
+| SHA-256 | `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451` |
 
-Локальный исходный пакет раннего этапа: `Opexgram-13.4.6-beta11-decompilation.tar.zst` (203,934,212 bytes; SHA-256 `472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f`).
+## Build
 
-Сводка и ограничения: [RECONSTRUCTION.md](RECONSTRUCTION.md).
+The `Build opexless APK` GitHub Actions workflow downloads and verifies the immutable source APK, decodes it with Apktool 3.0.3, applies the permanent app identity and supplied launcher artwork, rebuilds, zipaligns, signs and validates the result.
 
-## Что ещё не сделано
+The build checks the package ID, application label, version metadata, five DEX files, all 16 native library hashes and all five launcher icon density assets. Each CI build currently uses an ephemeral test signing key. Until a persistent signing key is configured, a later APK update requires uninstalling the previous test build first.
 
-- Оригинальные Java/Kotlin source files, Gradle scripts, dependency declarations и R8/ProGuard mapping не находятся в APK.
-- Baseline Gradle build не восстановлен и не запускался.
-- Новый APK не собран, не установлен и не проверен на устройстве.
-- Plugin UI, runtime, catalog, pre-install scanner, permission enforcement и audit log ещё не интегрированы.
+## Plugin system
 
-## Плагинная система
+The APK contains an existing isolated WidgetSandbox. It is the likely foundation for a constrained JavaScript plugin runtime, but it is not already a general-purpose plugin manager. Design notes: [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md).
 
-Распознаваемая плагинная система по DEX-индексам не обнаружена, но обфускация не позволяет считать это абсолютным доказательством отсутствия. Для следующего этапа нужно разобрать восстановленные исходники, определить минимальные точки интеграции в Telegram runtime и только затем создавать plugin framework. За основу нельзя выдавать точную копию чужого проприетарного кода; переносить нужно совместимые архитектурные идеи и реализации с соблюдением лицензий.
+## Reconstruction notes
 
+- [RECONSTRUCTION.md](RECONSTRUCTION.md) — APK inventory, round-trip results and current limitations.
+- [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md) — WidgetSandbox and plugin architecture research.
+- [GitHub Actions](https://github.com/YelavC1/nsndnennrnfnc/actions) — build and validation workflows.
 
-## Existing sandbox analysis
+## Current limitations
 
-В APK обнаружен существующий изолированный WidgetSandbox, который может стать основой ограниченного JS plugin runtime. Архитектурный разбор и рекомендуемый порядок интеграции: [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md).
+- The original Java/Kotlin project structure, Gradle scripts, dependency declarations and R8/ProGuard mapping are not present in the APK.
+- This is not a reconstructed Gradle project.
+- Plugin catalog, installer, pre-install scanner, permission enforcement and audit log have not yet been integrated.
+- The APK has not been declared device-tested until installation and launch are checked on a real device.

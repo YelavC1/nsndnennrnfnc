@@ -1,0 +1,228 @@
+name: Build opexless APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-opexless.yml"
+      - "tools/rebrand_apk.py"
+      - "brand/**"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag containing the original Opexgram APK"
+        required: false
+        default: "opexgram-apk"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opexless-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Rebrand, rebuild and verify opexless
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: \${{ github.token }}
+      RELEASE_TAG: \${{ inputs.release_tag || 'opexgram-apk' }}
+      EXPECTED_SHA256: "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451"
+      OLD_PACKAGE_ID: "com.opexgram.messenger"
+      NEW_PACKAGE_ID: "com.opexless.dev"
+      APP_LABEL: "opexless"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android build tools and Pillow
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          python3 -m pip install --disable-pip-version-check Pillow==11.3.0
+          mkdir -p build/input build/output
+
+      - name: Download and verify immutable original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_json="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)"
+          mapfile -t apk_assets < <(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | ascii_downcase | endswith(".apk")) | .name')
+          if [[ "\${#apk_assets[@]}" -ne 1 ]]; then
+            printf 'Expected exactly one APK asset; found %s: %s\n' "\${#apk_assets[@]}" "\${apk_assets[*]:-none}"
+            exit 1
+          fi
+          selected="\${apk_assets[0]}"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$selected" --dir build/input
+          cp "build/input/$selected" build/input/original.apk
+          printf '%s  %s\n' "$EXPECTED_SHA256" build/input/original.apk | sha256sum --check -
+          sha256sum build/input/original.apk | tee build/output/original-sha256.txt
+          stat --printf='original_bytes=%s\n' build/input/original.apk | tee -a build/output/original-sha256.txt
+
+      - name: Install pinned Apktool 3.0.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --connect-timeout 20 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
+            -o "$RUNNER_TEMP/apktool_3.0.3.jar"
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool_3.0.3.jar" | sha256sum --check -
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" --version | tee build/output/apktool-version.txt
+
+      - name: Decode original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
+            -o build/decoded build/input/original.apk 2>&1 | tee build/output/decode.log
+
+      - name: Apply permanent opexless package, label and icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/rebrand_apk.py \
+            --decoded build/decoded \
+            --brand brand \
+            --old-id "$OLD_PACKAGE_ID" \
+            --new-id "$NEW_PACKAGE_ID" \
+            --label "$APP_LABEL" \
+            | tee build/output/rebrand-report.json
+
+      - name: Rebuild renamed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b \
+            build/decoded -o build/output/opexless-unsigned.apk 2>&1 | tee build/output/rebuild.log
+          test -s build/output/opexless-unsigned.apk
+
+      - name: Zipalign and sign test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          keytool -genkeypair -v \
+            -keystore build/output/opexless-test.jks \
+            -storepass opexless-test-only -keypass opexless-test-only \
+            -alias opexless -keyalg RSA -keysize 2048 -validity 30 \
+            -dname "CN=opexless temporary test build" \
+            > build/output/test-key-generation.log 2>&1
+          "$BT/zipalign" -f -p 4 \
+            build/output/opexless-unsigned.apk build/output/opexless-aligned.apk
+          "$BT/apksigner" sign \
+            --ks build/output/opexless-test.jks \
+            --ks-key-alias opexless \
+            --ks-pass pass:opexless-test-only \
+            --key-pass pass:opexless-test-only \
+            --out build/output/opexless.apk \
+            build/output/opexless-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs \
+            build/output/opexless.apk > build/output/signature-verification.txt 2>&1
+          echo "signature_verification=passed" >> build/output/signature-verification.txt
+          rm -f build/output/opexless-test.jks build/output/opexless-aligned.apk
+
+      - name: Validate package, app label, icon, DEX and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          "$BT/aapt" dump badging build/output/opexless.apk > build/output/opexless-badging.txt
+          "$BT/aapt" dump badging build/input/original.apk > build/output/original-badging.txt
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, sys, zipfile
+          original = pathlib.Path("build/input/original.apk")
+          rebuilt = pathlib.Path("build/output/opexless.apk")
+          report_path = pathlib.Path("build/output/opexless-validation.json")
+          aapt = pathlib.Path(os.environ["ANDROID_SDK_ROOT"]) / "build-tools/36.0.0/aapt"
+
+          def badging(path):
+              output = subprocess.check_output([str(aapt), "dump", "badging", str(path)], text=True, errors="replace")
+              package_line = next((line for line in output.splitlines() if line.startswith("package:")), "")
+              match = re.match(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", package_line)
+              label = re.search(r"^application-label:'([^']*)'", output, re.MULTILINE)
+              if not match:
+                  raise RuntimeError(f"Unable to parse package metadata for {path}")
+              return {
+                  "name": match.group(1),
+                  "versionCode": match.group(2),
+                  "versionName": match.group(3),
+                  "label": label.group(1) if label else None,
+              }
+
+          def inventory(path):
+              with zipfile.ZipFile(path) as archive:
+                  names = archive.namelist()
+                  return {
+                      "dex_paths": sorted(n for n in names if n == "classes.dex" or (n.startswith("classes") and n.endswith(".dex") and n[7:-4].isdigit())),
+                      "native_sha256": {n: hashlib.sha256(archive.read(n)).hexdigest() for n in names if n.endswith(".so")},
+                      "icon_pngs": sorted(n for n in names if re.fullmatch(r"res/mipmap-[^/]+/opexless_launcher\.png", n)),
+                      "resource_entries": sum(n.startswith("res/") for n in names),
+                      "zip_entries": len(names),
+                  }
+
+          src, dst = badging(original), badging(rebuilt)
+          old_inv, new_inv = inventory(original), inventory(rebuilt)
+          checks = {
+              "package_id_is_com_opexless_dev": dst["name"] == "com.opexless.dev",
+              "source_package_id_changed": src["name"] == "com.opexgram.messenger" and dst["name"] != src["name"],
+              "version_code_preserved": dst["versionCode"] == src["versionCode"] == "74219",
+              "version_name_preserved": dst["versionName"] == src["versionName"] == "13.4.6-beta11",
+              "launcher_label_is_opexless": dst["label"] == "opexless",
+              "five_dex_files_present": len(new_inv["dex_paths"]) == 5,
+              "native_library_hashes_preserved": old_inv["native_sha256"] == new_inv["native_sha256"] and len(new_inv["native_sha256"]) == 16,
+              "five_launcher_icon_density_assets_present": len(new_inv["icon_pngs"]) == 5,
+          }
+          report = {
+              "original": src,
+              "rebuilt": dst,
+              "original_inventory": old_inv,
+              "rebuilt_inventory": new_inv,
+              "checks": checks,
+              "all_checks_passed": all(checks.values()),
+              "signature": "verified by apksigner",
+              "warning": "Signed with an ephemeral CI key. Future builds require uninstall/reinstall unless a stable signing key is configured.",
+          }
+          report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          if not all(checks.values()):
+              sys.exit(1)
+          PY
+
+      - name: Final checksums and status
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build/output
+          if [[ -f build/output/opexless.apk ]]; then
+            sha256sum build/output/opexless.apk > build/output/opexless-sha256.txt
+          fi
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "package_id=$NEW_PACKAGE_ID"
+            echo "application_label=$APP_LABEL"
+            echo "source_sha256=$EXPECTED_SHA256"
+          } > build/output/build-status.txt
+
+      - name: Upload installable APK and reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opexless-apk
+          path: build/output/
+          if-no-files-found: warn
+          retention-days: 7
