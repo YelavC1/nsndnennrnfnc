@@ -80,13 +80,34 @@ Run **50135335355** — финальный диагностический зап
 
 Декомпиляция DEX не восстановит оригинальные комментарии, точные имена после obfuscation или исходные Kotlin-конструкции 1:1.
 
+## Apktool no-op round-trip (2026-12-17)
+
+GitHub Actions workflow: `.github/workflows/android-roundtrip-validation.yml`.
+
+Run **50142758100** — completed successfully. Artifact **17157517221**: [download round-trip artifact](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50142758100/artifacts/17157517221), retained until **2026-12-24**. The ZIP includes the rebuilt APK, signature verification output, Apktool logs and comparison report.
+
+- Apktool 3.0.3 successfully decoded and rebuilt the original APK without intentional source edits.
+- The rebuilt APK was zipaligned and signed with a disposable CI-only key. `apksigner verify` passed.
+- `aapt dump badging` confirms package `com.opexgram.messenger`, versionCode `74219`, versionName `13.4.6-beta11`.
+- All five DEX paths (`classes.dex` through `classes5.dex`) are present. Reassembly changes DEX bytes: total DEX size is 37,579,316 bytes originally and 45,305,904 bytes in the repack (about +20.56%). Thus the DEX inventory is preserved, not the original DEX byte streams.
+- All 16 native libraries were compared using SHA-256 against the decoded original APK: paths and hashes match exactly.
+- All 264 assets were compared by path and SHA-256: exact match.
+- Resource entries: 7,146 in both APKs. ZIP entry count: 7,565 in both APKs.
+- The new signature is not the original developer certificate. Because the package ID is unchanged, do not install this test APK over the production copy; Android will reject the signature mismatch. No device launch test has been performed.
+
+## Временное изменение package ID
+
+The APK uses `com.opexgram.messenger`. A separate identity such as `com.opexgram.messenger.dev` can be used for a parallel test install, provided all app-specific identifiers are changed consistently. The decoded APK contains the old ID in manifest permissions, six provider authorities, task affinities, contacts MIME types, account/sync XML and Smali constants, including `ApplicationLoaderImpl.onGetApplicationId()`. A manifest-only rename is insufficient. The string was not found in the 16 native `.so` libraries.
+
+The implementation classes stay under `org.telegram.*`; they do not need to be renamed. Google Maps, Firebase/FCM and Play Billing may be affected by app-ID/signing-certificate restrictions. The `.dev` variant is not yet built or device-tested.
+
 ## Сборка и plugin integration
 
-Gradle/aapt2 baseline build не запускался. Новый APK не создан, не установлен и не проверен на устройстве. Plugin UI, runtime, catalog, static pre-install analysis, permission enforcement и audit log ещё не интегрированы.
+- APK decode/resource/smali extraction — выполнено.
+- JADX Java-like source — частично выполнено (13,851 файлов; 222 проблемных метода/узла).
+- Apktool no-op round-trip — выполнен и проверен.
+- Reconstructed Gradle project — не восстановлен.
+- Package-renamed installable test variant — ещё не создан.
+- Plugin UI/runtime/catalog, static pre-install analysis, permission enforcement and audit log — ещё не интегрированы.
 
-Необходимо не смешивать три статуса:
-1. APK extraction/resource/smali decode — выполнено.
-2. Java-like JADX source — частично выполнено (13,851 файлов; 222 проблемных метода/узла).
-3. Reconstructed Gradle project, APK rebuild и plugin system — пока не выполнены.
-
-Следующий этап — исследовать восстановленные package boundaries и Gradle/module layout, восстановить минимальный baseline build, изолированно проверить, какие из 222 методов действительно требуют fallback/smali, и лишь затем подключать plugin runtime. Автоматический повтор полного JADX не планируется без новой конкретной гипотезы.
+Следующий шаг — собрать отдельный `.dev` APK, проверить установку рядом с оригиналом и запуск на устройстве. После этого продолжить картирование WidgetSandbox и интеграцию per-plugin manifest/permission broker. Автоматический повтор полного JADX не планируется без новой конкретной гипотезы.
