@@ -1,24 +1,38 @@
-# Opexgram APK-only recovery
+# Opexgram 13.4.6-beta11 — APK-only reconstruction
 
-Единственный исходный артефакт — APK, предоставленный пользователем. Неофициальные исходники и фанатские форки не используются как основа проекта.
+Источник проекта — только пользовательский APK. Неофициальные исходники и фанатские форки не использовались как основа.
 
-- Package: `com.opexgram.messenger`
-- APK SHA-256: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
-- ZIP entries: 7,565
-- Uncompressed entry size: 232,338,753 bytes
-- DEX: 5
-- Native libraries: 16 across arm64-v8a, armeabi-v7a, x86, x86_64
+## Входной APK
 
-## Current state
+- Package: com.opexgram.messenger
+- Version: 13.4.6-beta11 / versionCode 74219
+- minSdk / targetSdk / compileSdk: 23 / 36 / 36
+- Android Gradle Plugin metadata: 9.5.2
+- SHA-256: 41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451
 
-The exact original APK is preserved in the separately delivered recovery archive. The APK has been inventoried and extracted locally for analysis. This is **not yet a recovered Gradle/Android Studio source project**: APKs contain compiled DEX and binary resources, not the original Java/Kotlin source, Gradle scripts or R8/ProGuard mapping.
+## Восстановлено
 
-See [RECONSTRUCTION.md](RECONSTRUCTION.md) for verified scope and limitations.
+- Читаемый AndroidManifest.xml.
+- 7,146 файловых ресурсов с именами и конфигурациями из resources.arsc.
+- 895 бинарных XML декодированы в читаемый XML; оригинальные бинарные копии сохранены.
+- 264 assets, 16 native libraries для четырёх ABI.
+- Все пять оригинальных DEX, resources.arsc, META-INF и дополнительные APK entries.
+- Индексы DEX классов/методов/строк, resource index и скрипты воспроизведения проверки.
 
-## Plugin system
+Полное дерево и исходный APK находятся в отдельном проверенном архиве Opexgram-13.4.6-beta11-reconstructed.tar.zst, переданном в чате. Архив около 211 MiB; распакованное дерево около 417 MiB.
 
-The exteraGram/exteraless plugin runtime is not yet integrated. The intended implementation must include a real runtime, install-time static analysis, permission enforcement and an audit log. A UI-only mockup is not an acceptable result.
+## Проверка
 
-## Repository hygiene
+Последний контрольный прогон: 24 проверки пройдены, 0 ошибок. Включены SHA-256 APK, ZIP CRC, совпадение всех 7,565 APK entries, все ресурсы, XML, assets, native libraries и DEX. Отчёт recovery/verification-report.json находится в архиве реконструкции.
 
-The existing branch refs are currently four names pointing at the same commit. Branch deletion is not available through the connected GitHub operations in this session; no branch refs have been deleted. `main` remains the active development branch.
+DEX inventory: 27,892 класса, 245,973 глобальных method IDs, 200,591 методов из class_data, 194,350 методов с кодом.
+
+## Ограничения
+
+Это APK-only reconstruction, не готовый Android Studio/Gradle source project. APK не содержит оригинальные Java/Kotlin, Gradle scripts, dependency declarations или R8/ProGuard mapping. DEX сохранены и проиндексированы, но здесь ещё не декомпилированы в Java/Smali. Native .so — скомпилированные бинарные файлы. Некоторые сложные styles/attrs/arrays сохранены в resource index, но не пересозданы полностью как исходные values XML. Gradle/aapt2 сборка и установка реконструированного APK не выполнялись.
+
+## Плагины
+
+Распознаваемая система плагинов не обнаружена в class/method index APK; из-за обфускации это не абсолютное доказательство её отсутствия. Движок, каталог, статический анализ перед установкой, enforcement разрешений и аудит действий ещё не интегрированы. UI без рабочего runtime не будет считаться завершённой интеграцией.
+
+См. RECONSTRUCTION.md и reconstruction/reconstruction-summary.json.
