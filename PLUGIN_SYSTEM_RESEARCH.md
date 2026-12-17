@@ -73,12 +73,15 @@ These limits apply to widget rendering/resource handling; they are not yet a com
 
 ## Recommended direction
 
-### Phase A — preserve and prove the baseline
+### Phase A — preserve and prove the baseline (partially completed 2026-12-17)
 
-1. Keep the original APK and DEX as immutable inputs.
-2. Build a no-functional-change Apktool round-trip and compare manifest, resources, DEX inventory, ABI libraries and signature behavior.
-3. Produce an installable test build with a separate test identity or emulator profile. Do not overwrite an installed copy signed with the original certificate without a verified backup.
-4. Preserve all original DEX/smali as source of truth; treat JADX Java as a readable, partial analysis view only.
+1. The original APK remains an immutable input; its SHA-256 is checked before each CI rebuild.
+2. Apktool 3.0.3 decode → rebuild succeeded without intentional source changes. The rebuilt APK was zipaligned and signed with a disposable CI-only key; `apksigner verify` passed.
+3. Verified invariants: package/version metadata preserved; all five DEX paths preserved; all 16 native libraries match the original by SHA-256; all 264 asset paths and hashes match; resource count 7,146 and ZIP entry count 7,565 match.
+4. DEX files are not byte-identical after smali reassembly: their combined size changes from 37,579,316 to 45,305,904 bytes. This is a reserialization result, not evidence that the DEX blobs were preserved byte-for-byte.
+5. The test APK retains package ID `com.opexgram.messenger` but has a different signing certificate. It is not installable as an update over the original and must not be used for an in-place phone install.
+6. A separate `com.opexgram.messenger.dev` identity is feasible and is the next packaging step; it has not yet been built or device-tested.
+7. Preserve all original DEX/smali as source of truth; treat JADX Java as a readable, partial analysis view only.
 
 ### Phase B — turn the existing sandbox into a plugin execution surface
 
@@ -96,15 +99,23 @@ A constrained JS widget sandbox can safely render plugin UI and call a small, ex
 
 A sensible first release is therefore a **sandboxed UI/data plugin API** with controlled events and host actions. More powerful native/modification plugins, if ever supported, should be a separate trusted tier with clear warnings and no claim of equivalent isolation.
 
+## Package-ID variant feasibility
+
+The original Android application ID is `com.opexgram.messenger`. A package scan of the decoded APK found the ID in the manifest, permission names, six provider authorities, VoIP task affinities, contacts MIME types, account/sync-adapter XML, and several Smali string constants. In particular, `ApplicationLoaderImpl.onGetApplicationId()` returns the old ID as a hard-coded string. The corresponding exact package string was not found inside the 16 packaged native libraries.
+
+A side-by-side test identity such as `com.opexgram.messenger.dev` therefore looks practical, but the rename must update every manifest authority/permission and the matching resource/Smali constants, not just the root `package=` attribute. Java implementation classes remain under `org.telegram.*`; those class packages do not need to be renamed. AAPT2 exposes `--rename-manifest-package`, but that option changes the manifest package and is not a substitute for updating the app's own hard-coded IDs and authorities ([AAPT2 documentation](https://developer.android.com/tools/aapt2)). The dev variant has not yet been built.
+
+Google Maps, Firebase/FCM, Play Billing and other services may be restricted to the original package name and signing certificate. Those features may fail in a renamed build even if the APK installs and launches.
+
 ## Current limitations
 
-- No reconstructed Gradle project yet.
-- No no-op Apktool rebuild/round-trip yet.
+- No reconstructed Gradle project yet; the verified build is an Apktool round-trip, not a restored Gradle build.
+- The package-renamed `.dev` APK has not yet been built or installed.
+- No on-device launch/smoke test has been performed.
 - No plugin package format, catalog, installer, permission UI or audit log yet.
-- No new APK built, installed or tested.
 - The APK's native `libtwidget.so` source is unavailable; only the packaged binary and JNI boundary can be inspected.
 - JADX produced 13,851 Java files, but 222 methods/nodes failed decompilation. Smali remains authoritative for those paths.
 
 ## Conclusion
 
-Do not restart full JADX blindly, and do not start by writing a replacement JS engine. First prove an unchanged APK round-trip, then map the existing WidgetSandbox end-to-end and implement a minimal per-plugin manifest/permission broker that reuses its isolated process, rendering, resource limits and test harness. Only after that should the plugin UI and catalog be connected.
+The unchanged Apktool round-trip is now proven. Do not restart full JADX blindly, and do not start by writing a replacement JS engine. Next, produce a side-by-side `.dev` test build and verify startup, then map the existing WidgetSandbox end-to-end and implement a minimal per-plugin manifest/permission broker that reuses its isolated process, rendering, resource limits and test harness. Only after that should the plugin UI and catalog be connected.
