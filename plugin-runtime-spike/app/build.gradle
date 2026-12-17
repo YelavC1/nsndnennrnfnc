@@ -14,6 +14,10 @@ android {
         targetSdk 36
         versionCode 1
         versionName "0.1.0"
+
+        python {
+            version = "3.11"
+        }
     }
 
     compileOptions {
@@ -28,9 +32,6 @@ android {
     }
 }
 
-python {
-    version = "3.11"
-}
 
 dependencies {
     implementation "com.exteragram.hook:hook-core:1.0.0"
