@@ -22,7 +22,12 @@
     "unresolved_typed_references": 214,
     "assets": 264,
     "native_libraries": 16,
-    "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ]
   },
   "dex": {
     "files": 5,
@@ -49,7 +54,9 @@
   "archive": {
     "name": "Opexgram-13.4.6-beta11-decompilation.tar.zst",
     "delivered_in_chat": true,
-    "stored_in_repository": false
+    "stored_in_repository": false,
+    "sha256": "472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f",
+    "size_bytes": 203934212
   },
   "build_verified": false,
   "plugin_runtime_integrated": false,
