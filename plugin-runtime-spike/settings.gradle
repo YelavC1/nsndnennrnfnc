@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        maven {
+            url = uri("https://raw.githubusercontent.com/exteraSquad/exteraGram/b4d852f48f2734a0bee1a74a0939be621612262a/Tools/maven")
+        }
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://raw.githubusercontent.com/exteraSquad/exteraGram/b4d852f48f2734a0bee1a74a0939be621612262a/Tools/maven")
+        }
+    }
+}
+
+rootProject.name = "OpexlessPluginRuntimeSpike"
+include(":app")

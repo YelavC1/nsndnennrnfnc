@@ -1,0 +1,105 @@
+name: Opexless plugin runtime dependency spike
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/plugin-runtime-spike.yml"
+      - "plugin-runtime-spike/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opexless-plugin-runtime-spike
+  cancel-in-progress: false
+
+jobs:
+  runtime-probe:
+    name: Build and emulator-test Python and hook dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.4.1"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          python3 --version
+          java -version
+          gradle --version
+
+      - name: Build dependency probe APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p plugin-runtime-spike --no-daemon clean assembleDebug
+          APK="plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging "$APK" | tee plugin-runtime-spike/build-badging.txt
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk"
+            adb logcat -c
+            adb install -r "$APK"
+            adb shell am force-stop com.opexless.pluginprobe
+            adb shell monkey -p com.opexless.pluginprobe 1
+            sleep 12
+            adb logcat -d -s OPEXLESS_PLUGIN_PROBE:I '*:S' | tee plugin-runtime-spike/emulator-smoke.log
+            grep -q "RESULT=PASS" plugin-runtime-spike/emulator-smoke.log
+
+      - name: Record APK checksum
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk ]]; then
+            sha256sum plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk > plugin-runtime-spike/apk-sha256.txt
+          fi
+
+      - name: Upload probe APK and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opexless-plugin-runtime-probe
+          path: |
+            plugin-runtime-spike/app/build/outputs/apk/debug/
+            plugin-runtime-spike/build-badging.txt
+            plugin-runtime-spike/emulator-smoke.log
+            plugin-runtime-spike/apk-sha256.txt
+          if-no-files-found: warn
+          retention-days: 7
