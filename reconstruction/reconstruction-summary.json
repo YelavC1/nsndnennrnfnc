@@ -79,5 +79,16 @@
     "Native code sources are not present",
     "No Gradle/aapt2 build or device install test",
     "Plugin UI, runtime, static scanner, permission enforcement and audit log not yet integrated"
-  ]
+  ],
+  "integration_candidates": {
+    "report": "reconstruction/plugin-integration-candidates.md",
+    "app_init": "org.telegram.messenger.ApplicationLoader.postInitApplication()",
+    "settings_ui": [
+      "org.telegram.ui.SettingsActivity.createView(Context)",
+      "org.telegram.ui.SettingsActivity.onClick(UItem, View, int, float, float)",
+      "org.telegram.ui.SettingsActivity.presentSettingFragment(BaseFragment)"
+    ],
+    "verified_patch_offsets": false,
+    "decompilation_required": true
+  }
 }
