@@ -1,0 +1,160 @@
+name: Opexgram APK reverse engineering
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag that contains the original APK"
+        required: true
+        type: string
+      apk_asset_name:
+        description: "Exact APK asset filename"
+        required: false
+        default: "Opexgram-13.4.6-beta11.apk"
+        type: string
+      expected_sha256:
+        description: "Expected APK SHA-256"
+        required: false
+        default: "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opexgram-apk-${{ github.event.release.tag_name || inputs.release_tag || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  decode:
+    name: Decompile and inspect original APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+      APK_ASSET_NAME: ${{ inputs.apk_asset_name || 'Opexgram-13.4.6-beta11.apk' }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 || '41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451' }}
+    steps:
+      - name: Checkout reconstruction workspace
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 36 SDK and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          mkdir -p output
+
+      - name: Download original APK from this repository's release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$RELEASE_TAG" ]]; then
+            echo "::error::No release tag. Publish a GitHub Release with the APK attached, or run workflow_dispatch with release_tag."
+            exit 1
+          fi
+          mkdir -p input
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$APK_ASSET_NAME" \
+            --dir input
+          APK="input/$APK_ASSET_NAME"
+          test -s "$APK"
+          ACTUAL_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check -
+          {
+            echo "release_tag=$RELEASE_TAG"
+            echo "asset_name=$APK_ASSET_NAME"
+            echo "sha256=$ACTUAL_SHA256"
+            stat --printf='size_bytes=%s\n' "$APK"
+          } | tee output/input-apk.txt
+
+      - name: Record toolchain versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            java -version 2>&1
+            sdkmanager --version
+            "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" version
+          } | tee output/toolchain-versions.txt
+
+      - name: Install and verify Apktool 3.0.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --connect-timeout 20 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
+            -o "$RUNNER_TEMP/apktool_3.0.3.jar"
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool_3.0.3.jar" | sha256sum --check -
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" --version | tee -a output/toolchain-versions.txt
+
+      - name: Inventory APK and check Android signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="input/$APK_ASSET_NAME"
+          python3 tools/apk_inventory.py "$APK" > output/apk-inventory.json
+          if "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > output/apksigner.txt 2>&1; then
+            echo "apksigner_result=verified" >> output/apksigner.txt
+          else
+            echo "apksigner_result=verification_failed_or_unsupported" >> output/apksigner.txt
+            echo "::warning::apksigner did not verify the APK; inspect output/apksigner.txt."
+          fi
+
+      - name: Decode resources and disassemble DEX with Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output/apktool
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
+            -o output/apktool "input/$APK_ASSET_NAME" 2>&1 | tee output/apktool.log
+
+      - name: Download pinned JADX and decompile all DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash decompiler/download-jadx.sh
+          mkdir -p output/jadx
+          JADX_BIN="$GITHUB_WORKSPACE/decompiler/jadx-1.5.7/bin/jadx" \
+            bash decompiler/run-jadx.sh "input/$APK_ASSET_NAME" output/jadx
+          cat output/jadx/jadx-status.txt
+          test "$(sed -n 's/^jadx_exit_code=//p' output/jadx/jadx-status.txt)" = "0"
+
+      - name: Collect completion status
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p output
+          {
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "workflow_run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+            echo "release_tag=$RELEASE_TAG"
+            echo "apk_asset_name=$APK_ASSET_NAME"
+            echo "baseline_gradle_build=not_attempted_no_original_gradle_project"
+            echo "plugin_runtime_integration=not_attempted"
+          } > output/completion-status.txt
+
+      - name: Upload decompilation reports and sources
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opexgram-13.4.6-beta11-reverse-engineering
+          path: output/
+          if-no-files-found: warn
+          retention-days: 14
