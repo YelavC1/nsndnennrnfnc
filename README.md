@@ -46,7 +46,7 @@ The build checks the package ID, application label, version metadata, five DEX f
 
 ## Plugin system
 
-The APK contains an existing isolated WidgetSandbox. It is the likely foundation for a constrained JavaScript plugin runtime, but it is not already a general-purpose plugin manager. Design notes: [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md).
+The porting target is the ExteraGram plugin architecture, adapted to Opexless: Python .plugin and Elyx .elyx engines, Java method/event hooks, per-plugin settings and lifecycle, crash recovery, install analysis, and a manager for installed plugins. A public plugin catalog/repository browser is intentionally out of scope. The existing WidgetSandbox remains a separate isolated widget runtime. See [EXTERAGRAM_PLUGIN_PORTING.md](EXTERAGRAM_PLUGIN_PORTING.md) and [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md).
 
 ## Reconstruction notes
 
