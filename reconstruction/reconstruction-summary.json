@@ -41,7 +41,24 @@
     "encoded_methods": 200591,
     "methods_with_code": 194350,
     "plugin_class_hits": 0,
-    "plugin_method_hits": 0
+    "plugin_method_hits": 0,
+    "identified_opexgram_surface": {
+      "owner_classes": 11,
+      "owner_or_method_name_hits": 71,
+      "report": "reconstruction/identified-opexgram-surface.md",
+      "native_methods": [
+        "ageClientKeyNative",
+        "appHashNative",
+        "earlyAccessEnforcedNative"
+      ],
+      "native_library": "libtmessages.49.so",
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ]
+    }
   },
   "verification": {
     "passed": 24,
