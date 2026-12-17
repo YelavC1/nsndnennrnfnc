@@ -1,30 +1,66 @@
 {
-  "input_apk": "Opexgram-13.4.6-beta11.apk",
-  "sha256": "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451",
+  "source": "Only the user-provided APK; no unofficial source tree used.",
   "package": "com.opexgram.messenger",
-  "apk_zip_entries": 7565,
-  "apk_uncompressed_bytes": 232338753,
-  "dex_files": 5,
-  "native_library_files": 16,
-  "abis": [
-    "arm64-v8a",
-    "armeabi-v7a",
-    "x86",
-    "x86_64"
-  ],
-  "resource_entries": 7146,
-  "asset_entries": 264,
-  "recovery_archive": "Opexgram-13.4.6-beta11-recovery.tar.zst",
-  "recovery_archive_is_in_repository": false,
+  "version_name": "13.4.6-beta11",
+  "version_code": 74219,
+  "min_sdk": 23,
+  "target_sdk": 36,
+  "compile_sdk": 36,
+  "android_gradle_plugin_metadata": "9.5.2",
+  "sha256": "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451",
+  "apk_entries": 7565,
+  "uncompressed_bytes": 232338753,
+  "resources": {
+    "file_count": 7146,
+    "decoded_binary_xml": 895,
+    "valid_src_main_xml": 944,
+    "assets": 264,
+    "native_libraries": 16,
+    "abis": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86",
+      "x86_64"
+    ],
+    "resolved_references": 1216,
+    "unresolved_references": 227
+  },
+  "manifest_components": {
+    "permissions": 70,
+    "features": 12,
+    "activities": 21,
+    "services": 34,
+    "receivers": 26,
+    "providers": 6,
+    "application_class": "org.telegram.messenger.ApplicationLoaderImpl"
+  },
+  "dex": {
+    "files": 5,
+    "classes": 27892,
+    "method_ids": 245973,
+    "encoded_methods": 200591,
+    "methods_with_code": 194350,
+    "plugin_class_hits": 0,
+    "plugin_method_hits": 0
+  },
+  "verification": {
+    "passed": 24,
+    "failed": 0
+  },
+  "archive": {
+    "name": "Opexgram-13.4.6-beta11-reconstructed.tar.zst",
+    "delivered_in_chat": true,
+    "stored_in_repository": false
+  },
   "build_verified": false,
   "plugin_runtime_integrated": false,
   "limitations": [
-    "APK does not contain original Java/Kotlin sources",
-    "APK does not contain original Gradle project files",
-    "APK does not contain R8/ProGuard mapping",
-    "DEX decompilation cannot exactly recover original source",
-    "Native libraries remain compiled binaries",
-    "No Gradle build or device install test has been completed",
-    "Plugin runtime, scanner and permission enforcement are not integrated"
+    "No original Java/Kotlin sources in APK",
+    "No original Gradle scripts or dependency declarations",
+    "No R8/ProGuard mapping",
+    "DEX not decompiled to Java/Smali in the current environment",
+    "Native code sources are not present",
+    "No Gradle/aapt2 build or device install test",
+    "Plugin UI, runtime, static scanner, permission enforcement and audit log not yet integrated"
   ]
 }
