@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      GH_TOKEN: \${{ github.token }}
-      RELEASE_TAG: \${{ inputs.release_tag || 'opexgram-apk' }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag || 'opexgram-apk' }}
       EXPECTED_SHA256: "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451"
       OLD_PACKAGE_ID: "com.opexgram.messenger"
       NEW_PACKAGE_ID: "com.opexless.dev"
@@ -63,11 +63,11 @@ jobs:
           set -euo pipefail
           release_json="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)"
           mapfile -t apk_assets < <(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | ascii_downcase | endswith(".apk")) | .name')
-          if [[ "\${#apk_assets[@]}" -ne 1 ]]; then
-            printf 'Expected exactly one APK asset; found %s: %s\n' "\${#apk_assets[@]}" "\${apk_assets[*]:-none}"
+          if [[ "${#apk_assets[@]}" -ne 1 ]]; then
+            printf 'Expected exactly one APK asset; found %s: %s\n' "${#apk_assets[@]}" "${apk_assets[*]:-none}"
             exit 1
           fi
-          selected="\${apk_assets[0]}"
+          selected="${apk_assets[0]}"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$selected" --dir build/input
           cp "build/input/$selected" build/input/original.apk
           printf '%s  %s\n' "$EXPECTED_SHA256" build/input/original.apk | sha256sum --check -
