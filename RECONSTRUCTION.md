@@ -111,3 +111,30 @@ The implementation classes stay under `org.telegram.*`; they do not need to be r
 - Plugin UI/runtime/catalog, static pre-install analysis, permission enforcement and audit log — ещё не интегрированы.
 
 Следующий шаг — собрать отдельный `.dev` APK, проверить установку рядом с оригиналом и запуск на устройстве. После этого продолжить картирование WidgetSandbox и интеграцию per-plugin manifest/permission broker. Автоматический повтор полного JADX не планируется без новой конкретной гипотезы.
+
+
+## Permanent rebrand: opexless (2026-12-17)
+
+The repository and installable app identity are now:
+
+- Project / Android launcher label: `opexless`.
+- Permanent Android application ID: `com.opexless.dev`.
+- Output filename: `opexless.apk`.
+- Source version retained: `13.4.6-beta11`, versionCode `74219`.
+- Launcher artwork: the user-supplied icon, resized (without redesign) into five density resources: 48, 72, 96, 144 and 192 px.
+
+GitHub Actions build run **50152512842** completed successfully. Artifact **17161758355**: [download APK and build reports](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50152512842/artifacts/17161758355), retained until **2026-12-24**.
+
+Verified output:
+- APK size: **106,162,704 bytes**.
+- APK SHA-256: `252f59530b91da06b84d2b814d60a8f4423be1fc25f80d60dca99b315a785099`.
+- Package: `com.opexless.dev`.
+- Launcher label: `opexless`.
+- Version / code: `13.4.6-beta11 / 74219`.
+- Five DEX files present.
+- All 16 native library SHA-256 hashes match the source APK.
+- All five branded launcher icon density assets are present.
+- The package-rebrand scanner processed 29,269 text files, replaced 32 old package-ID occurrences, and found zero residual occurrences in the scanned text files.
+- APK signature verification passed (v1, v2 and v3).
+
+The build uses a temporary CI signing key. The permanent package ID does not change, but a future build signed with a different temporary key cannot update this installed copy in place; uninstall the test build before installing a subsequent CI build. The new APK has not yet been installed or launch-tested on a physical phone.
