@@ -139,16 +139,16 @@ jobs:
                   "dump", "badging", str(path)
               ], text=True, errors="replace")
               line = next((x for x in text.splitlines() if x.startswith("package:")), "")
-              fields = dict(re.findall(r"(name|versionCode|versionName)='([^']*)'", line))
-              if not fields:
+              match = re.match(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", line)
+              if not match:
                   raise RuntimeError(f"Unable to parse package metadata: {path}")
-              return fields
+              return {"name": match.group(1), "versionCode": match.group(2), "versionName": match.group(3)}
 
           def inventory(path):
               with zipfile.ZipFile(path) as z:
                   names = z.namelist()
                   return {
-                      "dex_paths": sorted(n for n in names if re.fullmatch(r"classes(\\d+)?\\.dex", n)),
+                      "dex_paths": sorted(n for n in names if n == "classes.dex" or re.fullmatch(r"classes[0-9]+\\.dex", n)),
                       "native_paths": sorted(n for n in names if n.endswith(".so")),
                       "native_bytes": {n: len(z.read(n)) for n in names if n.endswith(".so")},
                       "resource_entries": sum(n.startswith("res/") for n in names),
@@ -162,6 +162,7 @@ jobs:
               "package_name_preserved": a.get("name") == b.get("name"),
               "version_code_preserved": a.get("versionCode") == b.get("versionCode"),
               "version_name_preserved": a.get("versionName") == b.get("versionName"),
+              "expected_five_dex_files_present": len(ia["dex_paths"]) == 5 and len(ib["dex_paths"]) == 5,
               "dex_file_paths_preserved": ia["dex_paths"] == ib["dex_paths"],
               "native_library_paths_preserved": ia["native_paths"] == ib["native_paths"],
               "native_library_bytes_preserved": ia["native_bytes"] == ib["native_bytes"],
