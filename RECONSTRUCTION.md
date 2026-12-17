@@ -20,7 +20,7 @@
 - resources.arsc: 3,952 unique resource IDs, 8,559 resource variants/index entries, 7,281 global strings.
 - XML reference mapper сопоставил 1,205 references (1,067 ordinary + 138 attrs); 214 typed references остались unresolved.
 - 264 assets, 16 native ELF libraries, 4 ABIs.
-- JAR/v1 signature: `jarsigner -verify` reports `jar verified`; signer certificate self-signed, PKIX chain не строится к общедоверенному CA. Android v2/v3 signature отдельным apksigner не проверялась.
+- JAR/v1 signature: `jarsigner -verify` reports `jar verified`; signer certificate self-signed, PKIX chain не строится к общедоверенному CA. Android v2/v3 signature отдельным apksigner ещё не проверялась.
 
 Полный локальный пакет передан в чате: `Opexgram-13.4.6-beta11-decompilation.tar.zst`. В нём оригинальный APK, полное дерево APK payload, decoded resources, DEX symbol catalog, method/code-item tables, resource map и scripts.
 
@@ -32,9 +32,20 @@ Native ELF-файлы сохранены и проверены по architecture
 
 ## Java/Kotlin source decompilation
 
-JADX не установлен в текущей рабочей среде, а исходящие сетевые соединения для скачивания бинарного релиза недоступны. Поэтому Java-like source ещё не получен. Добавлен скрипт `decompiler/run-jadx.sh`: он загружает официальный JADX 1.5.7, сверяет SHA-256 архива `1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3` и декомпилирует все DEX.
+JADX ещё не запускался. Скрипт `decompiler/download-jadx.sh` был исправлен: прежняя версия экранировала `${VERSION}` внутри shell-строк, из-за чего URL не подставлял номер релиза. Исправленный скрипт использует официальный JADX 1.5.7 и проверяет SHA-256 архива `1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3`.
 
-Это честное промежуточное состояние: DEX полностью извлечены и структурно проиндексированы, но Java/Smali декомпиляция ещё не выполнена. Декомпиляция DEX не восстановит оригинальные комментарии, точные имена после obfuscation или исходные Kotlin-конструкции 1:1.
+Подготовлен GitHub Actions workflow `.github/workflows/android-reverse-engineering.yml`:
+- Java 17;
+- Android SDK 36 и build-tools 36.0.0;
+- Apktool 3.0.3 с проверкой SHA-256;
+- JADX 1.5.7 с проверкой SHA-256;
+- SHA-256-проверка оригинального APK;
+- Apktool decode/smali и JADX Java-like source;
+- отчёты и логи в Actions artifact (retention 14 дней).
+
+**Статус workflow: создан в main, не запущен.** Исходный APK (103,896,481 bytes) не находится в репозитории. GitHub connector, доступный в этой сессии, не имеет операции загрузки бинарного Release asset. Поэтому для старта нужно создать Release с тегом `opexgram-apk`, прикрепить исходный файл под именем `Opexgram-13.4.6-beta11.apk` и опубликовать Release. Workflow автоматически стартует по событию `release: published`. Ручной вариант описан в [decompiler/GITHUB_ACTIONS.md](decompiler/GITHUB_ACTIONS.md).
+
+Декомпиляция DEX не восстановит оригинальные комментарии, точные имена после obfuscation или исходные Kotlin-конструкции 1:1.
 
 ## Чего в APK нет
 
