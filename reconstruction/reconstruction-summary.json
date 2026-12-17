@@ -22,12 +22,7 @@
     "unresolved_typed_references": 214,
     "assets": 264,
     "native_libraries": 16,
-    "abis": [
-      "arm64-v8a",
-      "armeabi-v7a",
-      "x86",
-      "x86_64"
-    ]
+    "abis": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
   },
   "dex": {
     "files": 5,
@@ -58,24 +53,34 @@
     "sha256": "472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f",
     "size_bytes": 203934212
   },
+  "decompiler": {
+    "tool": "JADX",
+    "version": "1.5.7",
+    "release_date": "2026-11-18",
+    "release_archive_sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+    "download_script": "decompiler/download-jadx.sh",
+    "download_script_url_interpolation_fixed": true,
+    "github_actions_workflow": ".github/workflows/android-reverse-engineering.yml",
+    "workflow_created": true,
+    "workflow_run_status": "waiting_for_release_asset",
+    "original_apk_size_bytes": 103896481,
+    "apk_release_tag": "opexgram-apk",
+    "apk_asset_name": "Opexgram-13.4.6-beta11.apk"
+  },
+  "apktool": {
+    "version": "3.0.3",
+    "release_jar_sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423"
+  },
   "build_verified": false,
   "plugin_runtime_integrated": false,
   "limitations": [
     "APK does not contain original Java/Kotlin sources.",
     "APK does not contain original Gradle scripts or dependency declarations.",
     "No R8/ProGuard mapping is present.",
-    "DEX is extracted and indexed but not yet decompiled to Java/Smali in the current environment.",
+    "DEX is extracted and indexed but not yet decompiled to Java/Smali.",
     "Native library source code is not present.",
-    "No Gradle/aapt2 build or device installation test has been completed.",
-    "Plugin UI, runtime, static scanner, permission enforcement and audit log are not integrated."
-  ],
-  "decompiler": {
-    "tool": "JADX",
-    "latest_identified_release": "1.5.7",
-    "release_date": "2026-11-18",
-    "release_archive_sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
-    "release_download_in_current_runtime": false,
-    "runner": "decompiler/run-jadx.sh",
-    "run_status": "pending"
-  }
+    "No Gradle baseline build or device installation test has been completed.",
+    "Plugin UI, runtime, static scanner, permission enforcement and audit log are not integrated.",
+    "The GitHub Actions workflow is committed but awaits the original APK as a GitHub Release asset."
+  ]
 }
