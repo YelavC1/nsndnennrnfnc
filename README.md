@@ -39,6 +39,8 @@ DEX inventory: 27,892 класса, 245,973 глобальных method IDs, 200
 
 ## Проверка архива реконструкции
 
-SHA-256 файла `Opexgram-13.4.6-beta11-reconstructed.tar.zst` (передан отдельно в чате):
+SHA-256 файла Opexgram-13.4.6-beta11-reconstructed.tar.zst (передан отдельно в чате):
 
-`dee20293505a777cff6fa8e3a6f23038f64e05a591e23c3fdf0f650f49442d99`
+`63ac73385fada656fe5823040e663f9dd028e909f9909ede241754b1af044c71`
+
+Дополнительная карта потенциальных точек интеграции: [plugin-integration-candidates.md](reconstruction/plugin-integration-candidates.md). Это только кандидаты по индексам сигнатур, не подтверждённые места патча.
