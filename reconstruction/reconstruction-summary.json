@@ -7,6 +7,7 @@
   "target_sdk": 36,
   "compile_sdk": 36,
   "sha256": "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451",
+  "apk_size_bytes": 103896481,
   "apk_entries": 7565,
   "uncompressed_bytes": 232338753,
   "resources": {
@@ -35,41 +36,59 @@
     "header_size_checks_pass": true,
     "sha1_checks_pass": true,
     "adler32_checks_pass": true,
-    "java_source_decompilation_complete": false,
+    "java_decompilation_status": "partial",
+    "java_files_generated": 13851,
+    "failed_decompilation_nodes": 222,
     "deobfuscation_mapping_available": false,
     "plugin_class_hits": 0,
     "plugin_method_hits": 0
   },
   "signature": {
     "jarsigner_v1_verified": true,
+    "apksigner_verified": true,
+    "v1_scheme": true,
+    "v2_scheme": true,
+    "v3_scheme": false,
+    "v3_1_scheme": false,
+    "v4_scheme": false,
     "certificate_self_signed": true,
-    "trusted_public_ca_chain": false,
-    "android_v2_v3_apksigner_checked": false
+    "signer_certificate_sha256": "42268bff365dfbbf9055f7853a1a1dbc92dae6245029ad2a73cd31cc3b6abe11",
+    "signer_key_algorithm": "RSA",
+    "signer_key_size_bits": 4096,
+    "meta_inf_unsigned_entry_warnings": true
   },
   "archive": {
-    "name": "Opexgram-13.4.6-beta11-decompilation.tar.zst",
-    "delivered_in_chat": true,
-    "stored_in_repository": false,
-    "sha256": "472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f",
-    "size_bytes": 203934212
+    "initial_reconstruction_archive": "Opexgram-13.4.6-beta11-decompilation.tar.zst",
+    "initial_archive_sha256": "472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f",
+    "initial_archive_size_bytes": 203934212,
+    "github_actions_artifact_name": "opexgram-13.4.6-beta11-reverse-engineering",
+    "github_actions_run_id": 50135335355,
+    "github_actions_artifact_id": 17152783438,
+    "github_actions_artifact_size_bytes": 276011946,
+    "github_actions_artifact_sha256": "710b1cdd7cbc837142987016e7f921da9edb9cdeeef171df0b9d922a40d8f586",
+    "github_actions_artifact_uncompressed_bytes": 974585773,
+    "github_actions_artifact_file_count": 56958,
+    "artifact_expires_at": "2026-12-31T19:19:24Z"
   },
   "decompiler": {
     "tool": "JADX",
     "version": "1.5.7",
-    "release_date": "2026-11-18",
     "release_archive_sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
     "download_script": "decompiler/download-jadx.sh",
     "download_script_url_interpolation_fixed": true,
-    "github_actions_workflow": ".github/workflows/android-reverse-engineering.yml",
-    "workflow_created": true,
-    "workflow_run_status": "waiting_for_release_asset",
-    "original_apk_size_bytes": 103896481,
-    "apk_release_tag": "opexgram-apk",
-    "apk_asset_name": "Opexgram-13.4.6-beta11.apk"
+    "run_script": "decompiler/run-jadx.sh",
+    "detailed_error_logging_enabled": true,
+    "workflow": ".github/workflows/android-reverse-engineering.yml",
+    "workflow_run_status": "success_with_partial_decompilation",
+    "jadx_exit_code": 3,
+    "java_files_generated": 13851,
+    "failed_nodes": 222
   },
   "apktool": {
     "version": "3.0.3",
-    "release_jar_sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423"
+    "release_jar_sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423",
+    "decoded_manifest_and_resources": true,
+    "smali_output": true
   },
   "build_verified": false,
   "plugin_runtime_integrated": false,
@@ -77,10 +96,9 @@
     "APK does not contain original Java/Kotlin sources.",
     "APK does not contain original Gradle scripts or dependency declarations.",
     "No R8/ProGuard mapping is present.",
-    "DEX is extracted and indexed but not yet decompiled to Java/Smali.",
+    "JADX generated 13,851 approximate Java files but failed to decompile 222 nodes.",
     "Native library source code is not present.",
     "No Gradle baseline build or device installation test has been completed.",
-    "Plugin UI, runtime, static scanner, permission enforcement and audit log are not integrated.",
-    "The GitHub Actions workflow is committed but awaits the original APK as a GitHub Release asset."
+    "Plugin UI, runtime, static scanner, permission enforcement and audit log are not integrated."
   ]
 }
