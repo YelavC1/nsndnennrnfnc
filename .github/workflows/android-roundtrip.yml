@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/android-roundtrip.yml"
+      - "build/roundtrip/**"
   workflow_dispatch:
     inputs:
       release_tag:
@@ -148,7 +149,7 @@ jobs:
               with zipfile.ZipFile(path) as z:
                   names = z.namelist()
                   return {
-                      "dex_paths": sorted(n for n in names if n == "classes.dex" or re.fullmatch(r"classes[0-9]+\\.dex", n)),
+                      "dex_paths": sorted(n for n in names if n == "classes.dex" or (n.startswith("classes") and n.endswith(".dex") and n[7:-4].isdigit())),
                       "native_paths": sorted(n for n in names if n.endswith(".so")),
                       "native_bytes": {n: len(z.read(n)) for n in names if n.endswith(".so")},
                       "resource_entries": sum(n.startswith("res/") for n in names),
