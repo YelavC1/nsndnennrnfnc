@@ -1,20 +1,24 @@
-# Opexgram APK reconstruction
+# Opexgram APK-only recovery
 
-Исходный источник — только предоставленный пользователем APK Opexgram 13.4.6-beta11.
+Единственный исходный артефакт — APK, предоставленный пользователем. Неофициальные исходники и фанатские форки не используются как основа проекта.
 
 - Package: `com.opexgram.messenger`
-- Version code: `74219`
-- Min/target/compile SDK: `23 / 36 / 36`
-- SHA-256 исходного APK: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
+- APK SHA-256: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
+- ZIP entries: 7,565
+- Uncompressed entry size: 232,338,753 bytes
+- DEX: 5
+- Native libraries: 16 across arm64-v8a, armeabi-v7a, x86, x86_64
 
-## Состояние восстановления
+## Current state
 
-Вне Git-репозитория сформирован полный локальный архив `Opexgram-13.4.6-beta11-reconstruction.tar.zst`. Он включает оригинальный APK, декодированный Manifest и XML-ресурсы, восстановленное дерево Android-resources, все assets и native libraries, 5 оригинальных DEX, 27 892 class-level DEX listings, индексы и скрипты извлечения.
+The exact original APK is preserved in the separately delivered recovery archive. The APK has been inventoried and extracted locally for analysis. This is **not yet a recovered Gradle/Android Studio source project**: APKs contain compiled DEX and binary resources, not the original Java/Kotlin source, Gradle scripts or R8/ProGuard mapping.
 
-**Это APK-only reconstruction, а не восстановленный оригинальный Android Studio/Gradle project.** APK не содержит исходные Java/Kotlin, Gradle build files или R8/ProGuard mapping. DEX listings — не Java и не проверенный Smali; сборка этого дерева как APK пока не подтверждена.
+See [RECONSTRUCTION.md](RECONSTRUCTION.md) for verified scope and limitations.
 
-Фактические счётчики и ограничения находятся в [RECONSTRUCTION.md](RECONSTRUCTION.md) и [reconstruction-summary.json](reconstruction/reconstruction-summary.json).
+## Plugin system
 
-## Плагины
+The exteraGram/exteraless plugin runtime is not yet integrated. The intended implementation must include a real runtime, install-time static analysis, permission enforcement and an audit log. A UI-only mockup is not an acceptable result.
 
-В исходном APK не обнаружен runtime exteraGram/exteraless. Плагинная система ещё не интегрирована. Следующий этап — восстановить точки входа Opexgram и внедрить движок с реальным enforcement разрешений, анализом перед установкой и журналом действий. UI без рабочего runtime не считается готовой интеграцией.
+## Repository hygiene
+
+The existing branch refs are currently four names pointing at the same commit. Branch deletion is not available through the connected GitHub operations in this session; no branch refs have been deleted. `main` remains the active development branch.
