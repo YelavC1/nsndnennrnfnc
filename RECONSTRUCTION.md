@@ -1,49 +1,41 @@
-# Результат APK-only восстановления
+# APK-only reconstruction: verified status
 
-## Подтверждённые характеристики
+## Verified directly from the uploaded artifact
 
-| Поле | Значение |
+| Field | Value |
 |---|---|
-| Package | `com.opexgram.messenger` |
-| Version name | `13.4.6-beta11` |
-| Version code | `74219` |
-| minSdk / targetSdk / compileSdk | `23 / 36 / 36` |
-| APK ZIP entries | 7 565 |
-| Распакованный размер APK | 232 338 753 байта |
-| SHA-256 | `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451` |
+| Package | `com.opexgram.messenger` (from previously extracted manifest metadata; re-decode required for independent confirmation) |
+| APK SHA-256 | `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451` |
+| ZIP entries | 7,565 |
+| Uncompressed entry size | 232,338,753 bytes |
+| DEX files | 5 |
+| Native libraries | 16 |
+| ABIs | arm64-v8a, armeabi-v7a, x86, x86_64 |
+| Resource entries | 7,146 |
+| Asset entries | 264 |
 
-## Состав восстановленного архива
+## What is preserved
 
-- `src/main/AndroidManifest.xml` — декодированный binary manifest.
-- `src/main/res/` — восстановлено 7 125 файловых ресурсных записей по `resources.arsc`, с вариантами density/orientation/API; внутренние ссылки ресурсов сверены.
-- `src/main/assets/` — исходные assets по относительным путям APK.
-- `src/main/jniLibs/<abi>/` — 16 native библиотек для arm64-v8a, armeabi-v7a, x86 и x86_64.
-- `recovery/compiled-res/` — исходные файлы плоского APK `res/` для точной сверки.
-- `recovery/decoded-xml-res/` — XML-ресурсы, декодированные из binary XML.
-- `recovery/resources.arsc` и `recovery/indexes/` — исходная таблица ресурсов, ID/name/configuration mappings и отчёты.
-- `recovery/dex/` — все 5 исходных DEX.
-- `recovery/dexasm/classes/` — 27 892 class listings; 200 591 объявленный метод, 194 350 методов содержат код.
-- `recovery/META-INF/` — сведения о подписи и метаданные зависимостей.
-- `tools/` — скрипты анализа/извлечения.
+The recovery archive contains the exact uploaded APK and an inventory script/report. The APK itself retains its compiled manifest, resource table, resource files, assets, DEX bytecode, native libraries and META-INF entries.
 
-## Проверки
+## What is not yet recovered
 
-- Все 7 565 ZIP entries перечислены.
-- Все 5 DEX сохранены и проиндексированы.
-- В восстановленном `src/main/res`: 7 125 файловых записей, пропусков в сопоставленных resource table entries — 0.
-- 893 XML в восстановленном res проходят XML parser, ошибок — 0.
-- Проверены 1 375 ссылок на 854 уникальных Android resources; неразрешённых app-resource ссылок — 0.
-- Дубликатов имён в сгенерированных values XML не обнаружено.
-- `jarsigner -verify` проверил структуру APK, но сертификат самоподписан и цепочка доверия локальной JVM не установлена.
+- Original Java/Kotlin source files.
+- Original Gradle/Android Studio project and dependency declarations.
+- R8/ProGuard mapping and original unobfuscated names.
+- A validated, buildable reconstruction.
+- An integrated plugin runtime or plugin security scanner.
 
-XML parsing и resource-reference validation не заменяют aapt2/Gradle build. Сборка не объявляется успешной.
+DEX can be decompiled into approximate Java-like output or disassembled to Smali, but neither restores the original source exactly. Native `.so` files remain compiled native binaries unless separately reverse engineered.
 
-## Ограничения
+## Build and verification status
 
-APK не содержит исходные `.java`/`.kt`, Gradle project, R8/ProGuard `mapping.txt` и оригинальную source-структуру ресурсов. При обфускации короткие имена классов утрачены; в DEX есть 27 892 класса и значительная часть имён не восстанавливается по одному APK. Файл `.dexasm` — аналитический DEX code-unit listing, не Java source и не проверенный Smali.
+No Gradle build has been run. No APK rebuilt from reconstructed sources has been installed or tested. Therefore no claim of a successful baseline build or functional plugin integration is made.
 
-Поэтому нельзя честно заявить, что получен оригинальный buildable Android project. Результат — структурированная база для дальнейшей декомпиляции и reverse engineering.
+## Next steps
 
-## Plugin system
-
-Пакеты/классы движка exteraGram/exteraless в APK не найдены. Плагинный runtime, каталог, permissions enforcement и pre-install threat analysis ещё не добавлены. Это отдельный следующий этап, который требует патчить и проверять кодовые точки входа, а не только добавлять UI.
+1. Decode the binary Android manifest and resource table with compatible Android tooling.
+2. Produce Java-like decompilation and retain DEX/Smali as the authoritative executable representation.
+3. Reconstruct the Gradle project and dependencies manually.
+4. Achieve and test a baseline build before plugin work.
+5. Port runtime, plugin UI/catalog, static pre-install analysis, permission enforcement and audit logging; test with benign and deliberately suspicious test plugins.
