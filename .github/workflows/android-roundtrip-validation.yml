@@ -128,7 +128,7 @@ jobs:
           "$BT/aapt" dump badging roundtrip/input/original.apk > roundtrip/output/original-badging.txt
           "$BT/aapt" dump badging roundtrip/output/opexgram-roundtrip-test.apk > roundtrip/output/rebuilt-badging.txt
           python3 - <<'PY'
-          import json, pathlib, re, subprocess, sys, zipfile
+          import hashlib, json, pathlib, re, subprocess, sys, zipfile
           root = pathlib.Path("roundtrip")
           original = root / "input/original.apk"
           rebuilt = root / "output/opexgram-roundtrip-test.apk"
@@ -151,7 +151,7 @@ jobs:
                   return {
                       "dex_paths": sorted(n for n in names if n == "classes.dex" or (n.startswith("classes") and n.endswith(".dex") and n[7:-4].isdigit())),
                       "native_paths": sorted(n for n in names if n.endswith(".so")),
-                      "native_bytes": {n: len(z.read(n)) for n in names if n.endswith(".so")},
+                      "native_sha256": {n: hashlib.sha256(z.read(n)).hexdigest() for n in names if n.endswith(".so")},
                       "resource_entries": sum(n.startswith("res/") for n in names),
                       "asset_entries": sum(n.startswith("assets/") for n in names),
                       "zip_entries": len(names),
@@ -165,8 +165,9 @@ jobs:
               "version_name_preserved": a.get("versionName") == b.get("versionName"),
               "expected_five_dex_files_present": len(ia["dex_paths"]) == 5 and len(ib["dex_paths"]) == 5,
               "dex_file_paths_preserved": ia["dex_paths"] == ib["dex_paths"],
+              "expected_sixteen_native_libraries_present": len(ia["native_paths"]) == 16 and len(ib["native_paths"]) == 16,
               "native_library_paths_preserved": ia["native_paths"] == ib["native_paths"],
-              "native_library_bytes_preserved": ia["native_bytes"] == ib["native_bytes"],
+              "native_library_sha256_preserved": ia["native_sha256"] == ib["native_sha256"],
           }
           report = {
               "original_package": a, "rebuilt_package": b,
