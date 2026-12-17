@@ -168,7 +168,19 @@ jobs:
           JADX_BIN="$GITHUB_WORKSPACE/decompiler/jadx-1.5.7/bin/jadx" \
             bash decompiler/run-jadx.sh "input/$APK_ASSET_NAME" output/jadx
           cat output/jadx/jadx-status.txt
-          test "$(sed -n 's/^jadx_exit_code=//p' output/jadx/jadx-status.txt)" = "0"
+          JAVA_FILES="$(cat output/jadx/java-file-count.txt)"
+          JADX_STATUS="$(sed -n 's/^jadx_exit_code=//p' output/jadx/jadx-status.txt)"
+          echo "JADX Java files generated: $JAVA_FILES"
+          if [[ "$JAVA_FILES" -eq 0 ]]; then
+            echo "::error::JADX generated no Java source files."
+            exit 1
+          fi
+          if [[ "$JADX_STATUS" == "3" ]]; then
+            echo "::warning::JADX completed with decompilation errors; partial Java sources and detailed class/method error report are retained."
+          elif [[ "$JADX_STATUS" != "0" ]]; then
+            echo "::error::JADX failed with unexpected exit code $JADX_STATUS."
+            exit 1
+          fi
 
       - name: Collect completion status
         if: always()
