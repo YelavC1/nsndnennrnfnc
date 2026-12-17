@@ -84,7 +84,7 @@ Run **50135335355** — финальный диагностический зап
 
 GitHub Actions workflow: `.github/workflows/android-roundtrip-validation.yml`.
 
-Run **50142758100** — completed successfully. Artifact **17157517221**: [download round-trip artifact](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50142758100/artifacts/17157517221), retained until **2026-12-24**. The ZIP includes the rebuilt APK, signature verification output, Apktool logs and comparison report.
+Run **50143764590** — completed successfully. Artifact **17158796924**: [download round-trip artifact](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50143764590/artifacts/17158796924), retained until **2026-12-24**. The ZIP includes the rebuilt APK, signature verification output, Apktool logs and strict comparison report. Artifact SHA-256: `3bc8f7b00d6de4b7b13b449bf521a594bd62e5c406ccdccebfa9debc38e01c40`.
 
 - Apktool 3.0.3 successfully decoded and rebuilt the original APK without intentional source edits.
 - The rebuilt APK was zipaligned and signed with a disposable CI-only key. `apksigner verify` passed.
