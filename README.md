@@ -8,6 +8,7 @@
 - Version: `13.4.6-beta11` / versionCode `74219`
 - minSdk / targetSdk / compileSdk: `23 / 36 / 36`
 - SHA-256: `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
+- Размер: `103,896,481 bytes`
 
 ## Восстановлено и проверено
 
@@ -18,26 +19,31 @@
 - Все 896 binary XML (895 resource XML + AndroidManifest.xml) декодированы в читаемый XML и проходят XML parser.
 - Из resources.arsc проиндексированы 3,952 resource IDs и 7,281 global strings; 1,205 ссылок в XML сопоставлены с именами, 214 оставлены как raw references.
 - Сохранены 264 assets и 16 native ELF libraries для arm64-v8a, armeabi-v7a, x86 и x86_64.
-- APK JAR/v1 signature проверена jarsigner; сертификат самоподписан и не привязан к общедоверенному CA.
+- Android `apksigner` успешно проверил подпись: v1=true, v2=true; v3/v3.1/v4 отсутствуют. Обнаружены предупреждения о незакреплённых подписью ресурсах внутри META-INF; полный отчёт находится в Actions artifact.
 
-## Полный локальный пакет восстановления
+## Java-like source и decoded APK
 
-В чате передан архив `Opexgram-13.4.6-beta11-decompilation.tar.zst` (203,934,212 bytes; SHA-256 `472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f`) с оригинальным APK, всеми извлечёнными файлами, декодированными XML, таблицами классов/методов/полей, индексом code items, ресурсной картой и инструментами воспроизведения.
+GitHub Actions run **50135335355** завершился успешно. Артефакт содержит:
+- **13,851 Java-файл** от JADX 1.5.7;
+- Apktool 3.0.3 decoded resources, AndroidManifest и smali;
+- inventory, версии инструментов, SHA-256, apksigner report;
+- подробный JADX log с перечислением проблемных методов.
+
+JADX завершил обработку с кодом **3**: 222 метода/узла не удалось корректно декомпилировать. Остальные Java-файлы сохранены, но это приближённая реконструкция, а не оригинальные исходники и не гарантия компилируемого проекта. Крупные проблемы в логе: Type inference update limit, Types fix/NullPointerException, RegionMaker overflow, UnsupportedOperationException и ошибки обработки exception handlers. Повторный запуск с подробным журналированием подтвердил, что это ограничения восстановления отдельных методов, а не повреждение APK.
+
+**Скачать результат:** [GitHub Actions artifact](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50135335355/artifacts/17152783438) (около 264 MiB; хранится до 31 декабря 2026 года). SHA-256 ZIP: `710b1cdd7cbc837142987016e7f921da9edb9cdeeef171df0b9d922a40d8f586`.
+
+Локальный исходный пакет раннего этапа: `Opexgram-13.4.6-beta11-decompilation.tar.zst` (203,934,212 bytes; SHA-256 `472ef0c10435f7daf68fbe686500b3fbf7a24f3473283e753a6463c4d5f37d9f`).
 
 Сводка и ограничения: [RECONSTRUCTION.md](RECONSTRUCTION.md).
 
-## Java/Kotlin decompilation status
+## Что ещё не сделано
 
-**JADX ещё не запускался.** Скрипт загрузки JADX был исправлен: ранее в нём переменные версии экранировались и формировали неверный URL. Исправленная версия использует официальный JADX 1.5.7 и проверяет SHA-256 ZIP перед распаковкой.
-
-В репозитории подготовлен GitHub Actions workflow `.github/workflows/android-reverse-engineering.yml`. Он ставит Java 17, Android SDK 36, Apktool 3.0.3 и JADX 1.5.7, проверяет SHA-256 входного APK, создаёт apktool/smali и JADX/Java output и публикует логи как Actions artifact.
-
-**Workflow ещё не запускался:** оригинальный APK размером 103,896,481 bytes не хранится в Git-репозитории, а подключённый GitHub-инструмент не предоставляет загрузку бинарных Release assets. Для запуска нужно создать Release с тегом `opexgram-apk`, прикрепить оригинальный `Opexgram-13.4.6-beta11.apk` и опубликовать Release. После публикации workflow стартует автоматически. Точная инструкция: [decompiler/GITHUB_ACTIONS.md](decompiler/GITHUB_ACTIONS.md).
-
-Decompilation output будет приближённым Java-кодом. Точные исходные имена, комментарии, Gradle scripts и R8/ProGuard mapping не находятся в APK.
+- Оригинальные Java/Kotlin source files, Gradle scripts, dependency declarations и R8/ProGuard mapping не находятся в APK.
+- Baseline Gradle build не восстановлен и не запускался.
+- Новый APK не собран, не установлен и не проверен на устройстве.
+- Plugin UI, runtime, catalog, pre-install scanner, permission enforcement и audit log ещё не интегрированы.
 
 ## Плагинная система
 
-Распознаваемая плагинная система по DEX-индексам не обнаружена, но обфускация не позволяет считать это абсолютным доказательством отсутствия. Движок, каталог, статический анализ перед установкой, enforcement разрешений и аудит действий пока не интегрированы.
-
-Следующий проверяемый этап: завершить JADX/apktool декомпиляцию, разобрать отчёт ошибок, восстановить baseline Gradle build и только затем интегрировать runtime/permission gates.
+Распознаваемая плагинная система по DEX-индексам не обнаружена, но обфускация не позволяет считать это абсолютным доказательством отсутствия. Для следующего этапа нужно разобрать восстановленные исходники, определить минимальные точки интеграции в Telegram runtime и только затем создавать plugin framework. За основу нельзя выдавать точную копию чужого проприетарного кода; переносить нужно совместимые архитектурные идеи и реализации с соблюдением лицензий.
