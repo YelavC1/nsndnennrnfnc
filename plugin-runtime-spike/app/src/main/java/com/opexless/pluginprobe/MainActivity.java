@@ -8,6 +8,7 @@ import android.widget.TextView;
 
 import com.chaquo.python.Python;
 import com.exteragram.messenger.ExteraConfig;
+import com.exteragram.messenger.plugins.PluginsController;
 import com.chaquo.python.android.AndroidPlatform;
 import com.opexless.plugins.runtime.PluginHostBootstrap;
 import com.opexless.plugins.runtime.PluginRuntimeState;
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
             Class.forName("com.android.dx.TypeId");
             Class.forName("org.mvel2.MVEL");
 
+            verifyProductionHostRegistry();
             verifyHostBootstrapGate();
 
             result = "PASS\n" + pythonResult
@@ -72,6 +74,7 @@ public final class MainActivity extends Activity {
                     + "\nXposed bridge: present"
                     + "\nDexMaker: present"
                     + "\nMVEL: present"
+                    + "\nProduction host registry: lifecycle and cleanup passed"
                     + "\nHost bootstrap gate: fail-closed passed";
             Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
         } catch (Throwable error) {
@@ -84,6 +87,26 @@ public final class MainActivity extends Activity {
         view.setTextSize(16);
         view.setPadding(32, 32, 32, 32);
         setContentView(view);
+    }
+
+
+    private void verifyProductionHostRegistry() {
+        PluginsController controller = PluginsController.getInstance();
+        controller.resetForStartup();
+        controller.setPluginActive("probe.lifecycle", true);
+        if (!controller.isPluginActive("probe.lifecycle")) {
+            throw new AssertionError("Installed plugin active state was not retained");
+        }
+        controller.addEventHook("probe.lifecycle", "messages", false, 10);
+        if (controller.getHookCount("probe.lifecycle") != 1) {
+            throw new AssertionError("Event hook was not registered");
+        }
+        controller.cleanupPlugin("probe.lifecycle");
+        if (controller.isPluginActive("probe.lifecycle")
+                || controller.getHookCount("probe.lifecycle") != 0) {
+            throw new AssertionError("Plugin cleanup did not remove active state and hooks");
+        }
+        Log.i(TAG, "PRODUCTION_HOST_REGISTRY=PASS");
     }
 
     private void verifyHostBootstrapGate() {
