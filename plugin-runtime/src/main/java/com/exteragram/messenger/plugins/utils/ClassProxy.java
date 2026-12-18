@@ -14,10 +14,7 @@
 
 package com.exteragram.messenger.plugins.utils;
 
-import android.os.Build;
 
-import androidx.annotation.Keep;
-import androidx.annotation.RequiresApi;
 
 import com.android.dx.Code;
 import com.android.dx.Comparison;
@@ -59,8 +56,6 @@ public class ClassProxy {
     private static final ConcurrentHashMap<String, Serializable> mvelExpressionCache = new ConcurrentHashMap<>();
     private static final Object generatedClassLoaderLock = new Object();
     private static volatile ClassLoader sharedGeneratedClassLoader;
-
-    @Keep
     public static void runPythonRunnable(PyObject callback) {
         if (callback == null) {
             AppUtils.log("Runnable callback is null");
@@ -73,39 +68,26 @@ public class ClassProxy {
             AppUtils.log("Error in runnable", e);
         }
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride) throws Exception {
         return createProxyClassInternal(baseClass, handler, null, null, methodsToOverride, constructorsToOverride, null, null, null, true);
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, String customName) throws Exception {
         return createProxyClassInternal(baseClass, handler, null, null, methodsToOverride, constructorsToOverride, null, null, customName, true);
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, List<ProxyMethodSpec> methodSpecs, List<FieldSpec> fieldSpecs) throws Exception {
         return createProxyClassInternal(baseClass, handler, null, null, methodsToOverride, constructorsToOverride, methodSpecs, fieldSpecs, null, false);
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, List<ProxyMethodSpec> methodSpecs, List<FieldSpec> fieldSpecs, String customName) throws Exception {
         return createProxyClassInternal(baseClass, handler, null, null, methodsToOverride, constructorsToOverride, methodSpecs, fieldSpecs, customName, false);
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, DexMakerHook dexMakerHook, List<Class<?>> interfaces, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, List<ProxyMethodSpec> methodSpecs, List<FieldSpec> fieldSpecs) throws Exception {
         return createProxyClassInternal(baseClass, handler, dexMakerHook, interfaces, methodsToOverride, constructorsToOverride, methodSpecs, fieldSpecs, null, false);
     }
-
-    @RequiresApi(api = Build.VERSION_CODES.O)
     public static Class<?> createProxyClass(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, DexMakerHook dexMakerHook, List<Class<?>> interfaces, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, List<ProxyMethodSpec> methodSpecs, List<FieldSpec> fieldSpecs, String customName) throws Exception {
         return createProxyClassInternal(baseClass, handler, dexMakerHook, interfaces, methodsToOverride, constructorsToOverride, methodSpecs, fieldSpecs, customName, false);
     }
 
     @SuppressWarnings("rawtypes")
-    @RequiresApi(api = Build.VERSION_CODES.O)
     private static Class<?> createProxyClassInternal(Class<?> baseClass, Utilities.Callback3Return<Object, String, Object[], Object> handler, DexMakerHook dexMakerHook, List<Class<?>> interfaces, List<Method> methodsToOverride, List<Constructor<?>> constructorsToOverride, List<ProxyMethodSpec> methodSpecs, List<FieldSpec> fieldSpecs, String customName, boolean useAllOverridableMethodsByDefault) throws Exception {
         DexMaker dexMaker = new DexMaker();
         String baseName = baseClass.getSimpleName();
