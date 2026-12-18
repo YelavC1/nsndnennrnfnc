@@ -17,6 +17,7 @@ import java.util.Set;
 public final class ExteraConfig {
     private static final String PREFERENCES = "opexless_plugin_runtime";
     private static volatile SharedPreferences preferences;
+    private static volatile Context applicationContext;
 
     public static volatile boolean pluginsEngine;
     public static volatile boolean pluginsDevMode;
@@ -36,7 +37,8 @@ public final class ExteraConfig {
         if (context == null) {
             throw new IllegalArgumentException("context must not be null");
         }
-        SharedPreferences prefs = context.getApplicationContext()
+        applicationContext = context.getApplicationContext();
+        SharedPreferences prefs = applicationContext
                 .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
         preferences = prefs;
 
@@ -54,6 +56,14 @@ public final class ExteraConfig {
         pinnedPlugins = pinned == null
                 ? Collections.emptySet()
                 : Collections.unmodifiableSet(new HashSet<>(pinned));
+    }
+
+    public static synchronized void reload() {
+        Context context = applicationContext;
+        if (context == null) {
+            throw new IllegalStateException("ExteraConfig has not been initialized");
+        }
+        initialize(context);
     }
 
     public static void setPluginsEngine(boolean enabled) {
