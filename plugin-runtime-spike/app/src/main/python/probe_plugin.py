@@ -7,11 +7,17 @@ import sys
 import zipfile
 
 
-def run(sdk_archive_path: str, plugin_path: str, elyx_archive_path: str) -> str:
+def run(sdk_archive_path: str, sdk_version_path: str, plugin_path: str, elyx_archive_path: str) -> str:
     if sdk_archive_path not in sys.path:
         sys.path.insert(0, sdk_archive_path)
 
-    # Import the real SDK metadata parser from the bundled sourceless .pyc archive.
+    # The asset path and embedded version marker mirror ExteraGram's SDK bootstrap.
+    with open(sdk_version_path, "r", encoding="utf-8") as version_file:
+        sdk_version = version_file.read().strip()
+    if not sdk_version or "|" in sdk_version:
+        raise AssertionError(f"Unexpected APK SDK asset marker: {sdk_version!r}")
+
+    # Import the real SDK metadata parser and BasePlugin from the ABI-selected archive.
     from extera_utils.metadata_parser import get_metadata
     import base_plugin
 
@@ -50,6 +56,8 @@ def run(sdk_archive_path: str, plugin_path: str, elyx_archive_path: str) -> str:
     return json.dumps(
         {
             "python": sys.version.split()[0],
+            "sdk_version": sdk_version,
+            "sdk_asset": "plugins_pysdk/sdk-x86_64.zip",
             "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
             "plugin": plugin,
             "elyx": {

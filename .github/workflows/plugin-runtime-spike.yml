@@ -79,13 +79,15 @@ jobs:
             --out "$OUT" \
             --channel stable \
             --abi arm64-v8a \
-            --abi armeabi-v7a
+            --abi armeabi-v7a \
+            --abi x86 \
+            --abi x86_64
           python3 - "$OUT" <<'PY'
           from pathlib import Path
           import json, sys, zipfile
           output = Path(sys.argv[1])
           root = output / "plugins_pysdk"
-          expected = ["sdk-arm64-v8a.zip", "sdk-armeabi-v7a.zip"]
+          expected = ["sdk-arm64-v8a.zip", "sdk-armeabi-v7a.zip", "sdk-x86.zip", "sdk-x86_64.zip"]
           report = {"archives": [], "version": (root / "v.txt").read_text().strip()}
           for name in expected:
               path = root / name
@@ -112,9 +114,12 @@ jobs:
           )
           print(json.dumps(report, indent=2))
           PY
-          ASSETS="$GITHUB_WORKSPACE/plugin-runtime-spike/app/src/main/assets"
+          ASSETS="$GITHUB_WORKSPACE/plugin-runtime-spike/app/src/main/assets/plugins_pysdk"
           mkdir -p "$ASSETS"
-          cp "$OUT/plugins_pysdk/sdk-arm64-v8a.zip" "$ASSETS/plugin-sdk.zip"
+          cp "$OUT/plugins_pysdk/"sdk-*.zip "$ASSETS/"
+          cp "$OUT/plugins_pysdk/v.txt" "$ASSETS/v.txt" 
+          test -s "$ASSETS/sdk-x86_64.zip"
+          test -s "$ASSETS/v.txt"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4

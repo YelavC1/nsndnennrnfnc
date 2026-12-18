@@ -26,7 +26,8 @@ public final class MainActivity extends Activity {
                 Python.start(new AndroidPlatform(getApplicationContext()));
             }
 
-            File sdkArchive = copyAsset("plugin-sdk.zip");
+            File sdkArchive = copyAsset("plugins_pysdk/sdk-x86_64.zip");
+            File sdkVersion = copyAsset("plugins_pysdk/v.txt");
             File pluginFile = copyAsset("plugin-source.plugin");
             File elyxArchive = copyAsset("plugin-archive.elyx");
 
@@ -35,6 +36,7 @@ public final class MainActivity extends Activity {
                     .callAttr(
                             "run",
                             sdkArchive.getAbsolutePath(),
+                            sdkVersion.getAbsolutePath(),
                             pluginFile.getAbsolutePath(),
                             elyxArchive.getAbsolutePath()
                     )
