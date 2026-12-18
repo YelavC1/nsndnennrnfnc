@@ -50,13 +50,15 @@ public final class PluginsController implements PluginsHooks {
     public final ConcurrentHashMap<String, Plugin> plugins = new ConcurrentHashMap<>();
     public volatile File pluginsDir;
     public volatile SharedPreferences preferences;
-    private final ConcurrentHashMap<String, List<SettingItem>> declaredSettings = new ConcurrentHashMap<>();
+    public final ConcurrentHashMap<String, List<SettingItem>> settings = new ConcurrentHashMap<>();
     private volatile boolean initialized;
+    /** Field name retained because the pinned SDK resolves it reflectively. */
+    public volatile Runnable updateNotificationRunnable = () -> {};
 
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<HookRecord>> hooks =
             new ConcurrentHashMap<>();
     private final Set<String> activePlugins = ConcurrentHashMap.newKeySet();
-    private final ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> settings =
+    private final ConcurrentHashMap<String, ConcurrentHashMap<String, Object>> settingValues =
             new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ConcurrentHashMap<String, Map<?, ?>>> menuItems =
             new ConcurrentHashMap<>();
@@ -169,18 +171,27 @@ public final class PluginsController implements PluginsHooks {
     }
 
     public List<SettingItem> getPluginSettingsList(String pluginId) {
-        return pluginId == null ? null : declaredSettings.get(pluginId);
+        return pluginId == null ? null : settings.get(pluginId);
     }
 
     public void notifyPluginsChanged() {
-        // NotificationCenter/UI updates are wired with the installed-plugin screen.
+        Runnable update = updateNotificationRunnable;
+        if (update != null) runCallback(update);
     }
 
-    public boolean isPluginPinned(String pluginId) {
+    public void invalidatePluginSettings(String pluginId) {
+        if (pluginId == null) return;
+        List<SettingItem> old = settings.remove(pluginId);
+        if (old != null) for (SettingItem item : old) {
+            if (item != null) try { item.cleanup(); } catch (Throwable ignored) { }
+        }
+    }
+
+    public static boolean isPluginPinned(String pluginId) {
         return pluginId != null && ExteraConfig.pinnedPlugins.contains(pluginId);
     }
 
-    public void setPluginPinned(String pluginId, boolean pinned) {
+    public static void setPluginPinned(String pluginId, boolean pinned) {
         if (pluginId == null || pluginId.isEmpty()) return;
         Set<String> copy = ConcurrentHashMap.newKeySet();
         copy.addAll(ExteraConfig.pinnedPlugins);
@@ -248,6 +259,7 @@ public final class PluginsController implements PluginsHooks {
         activePlugins.remove(pluginId);
         removeHooksByPluginId(pluginId);
         settings.remove(pluginId);
+        settingValues.remove(pluginId);
         menuItems.remove(pluginId);
     }
 
@@ -262,24 +274,28 @@ public final class PluginsController implements PluginsHooks {
 
     public void loadPluginSettings(String pluginId) {
         if (pluginId != null && !pluginId.isEmpty()) {
-            settings.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
+            settings.computeIfAbsent(pluginId, ignored -> new CopyOnWriteArrayList<>());
+            settingValues.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
         }
     }
 
     public Object getPluginSetting(String pluginId, String key, Object defaultValue) {
-        Map<String, Object> values = settings.get(pluginId);
+        Map<String, Object> values = settingValues.get(pluginId);
         return values == null ? defaultValue : values.getOrDefault(key, defaultValue);
     }
 
     public void setPluginSetting(String pluginId, String key, Object value) {
         if (pluginId == null || key == null) return;
         ConcurrentHashMap<String, Object> values =
-                settings.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
+                settingValues.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
         if (value == null) values.remove(key); else values.put(key, value);
     }
 
     public void clearPluginSettings(String pluginId) {
-        if (pluginId != null) settings.remove(pluginId);
+        if (pluginId != null) {
+            invalidatePluginSettings(pluginId);
+            settingValues.remove(pluginId);
+        }
     }
 
     public String addMenuItem(String pluginId, Map<?, ?> item) {
@@ -302,8 +318,8 @@ public final class PluginsController implements PluginsHooks {
         for (String pluginId : new ArrayList<>(hooks.keySet())) removeHooksByPluginId(pluginId);
         activePlugins.clear();
         settings.clear();
+        settingValues.clear();
         menuItems.clear();
-        declaredSettings.clear();
     }
 
     /** Re-enable the registry after a complete host shutdown/restart. */
