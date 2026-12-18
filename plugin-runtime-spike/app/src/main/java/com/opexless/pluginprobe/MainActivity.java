@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
             verifyPythonHookAdapterContracts();
 
             verifyProductionHostRegistry();
+            HostApiContractProbe.verify(getApplicationContext());
             verifyHostBootstrapGate();
 
             result = "PASS\n" + pythonResult
@@ -80,7 +81,7 @@ public final class MainActivity extends Activity {
                     + "\nMVEL: present"
                     + "\nPython hook adapters: production classes and constructors present"
                     + "\nProduction host registry: lifecycle and cleanup passed"
-                    + "\nHost bootstrap gate: fail-closed passed";
+                    + "\nHost bootstrap gate: fail-closed passed" + "\nPluginsEngine JVM contract: PASS" + "\nController engine registry lifecycle: PASS";
             Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
         } catch (Throwable error) {
             result = "FAIL\n" + error.getClass().getName() + ": " + error.getMessage();
