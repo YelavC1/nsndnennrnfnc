@@ -83,7 +83,21 @@ public final class SdkArchiveInstaller {
             }
         }
         throw new IOException("No ExteraGram SDK archive matches device ABIs: "
-                + (supportedAbis == null ? "unknown" : String.join(", ", supportedAbis)));
+                + joinAbis(supportedAbis));
+    }
+
+    private static String joinAbis(String[] abis) {
+        if (abis == null || abis.length == 0) {
+            return "unknown";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String abi : abis) {
+            if (builder.length() > 0) {
+                builder.append(", ");
+            }
+            builder.append(abi);
+        }
+        return builder.toString();
     }
 
     private static String readAssetText(AssetManager assets, String path) throws IOException {
