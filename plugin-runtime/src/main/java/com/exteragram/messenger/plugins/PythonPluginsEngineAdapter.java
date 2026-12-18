@@ -80,7 +80,7 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
 
     @Override public void shutdown(Runnable callback) {
         try {
-            runtime.close();
+            close();
         } finally {
             if (callback != null) callback.run();
         }
@@ -218,7 +218,11 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
     public PythonPluginsEngine getRuntime() { return runtime; }
 
     @Override public void close() {
-        runtime.close();
+        try {
+            runtime.close();
+        } finally {
+            PluginsController.unregisterEngine(PluginsConstants.PYTHON, this);
+        }
     }
 
     private static void unavailable(Utilities.Callback<String> callback, String message) {
