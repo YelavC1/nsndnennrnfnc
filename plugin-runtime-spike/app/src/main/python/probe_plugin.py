@@ -33,6 +33,19 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
     if _sdk_version.SafeModeImporter.I is not True:
         raise AssertionError("SDK import state was not initialized")
 
+    from com.exteragram.messenger import ExteraConfig
+    from com.exteragram.messenger.utils import AppUtils
+
+    if bool(ExteraConfig.pluginsSafeMode):
+        raise AssertionError("Safe mode should default to false in a fresh probe install")
+    if not bool(ExteraConfig.pluginsStaticAnalysis):
+        raise AssertionError("Static analysis should default to enabled")
+    ExteraConfig.setPluginsDevMode(True)
+    if not bool(ExteraConfig.pluginsDevMode):
+        raise AssertionError("ExteraConfig did not expose its updated dev-mode state")
+    ExteraConfig.setPluginsDevMode(False)
+    AppUtils.log("Opexless ExteraConfig/AppUtils compatibility probe passed")
+
     from extera_utils.metadata_parser import get_metadata
     import base_plugin
 
@@ -74,6 +87,13 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
             "sdk_version": sdk_version,
             "sdk_install_directory": "chaquopy/plugins-sdk",
             "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
+            "host_compat_primitives": {
+                "extera_config": "settings-backed flags loaded",
+                "app_utils": "FileLog reflection adapter with Android Log fallback",
+                "dev_mode_toggle": "PASS",
+                "safe_mode_default": bool(ExteraConfig.pluginsSafeMode),
+                "static_analysis_default": bool(ExteraConfig.pluginsStaticAnalysis),
+            },
             "sdk_bootstrap": {
                 "mode": "isolated_import_state",
                 "app_build": _sdk_version.X.BUILD_VERSION,
