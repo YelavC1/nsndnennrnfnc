@@ -49,7 +49,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.14206865"
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
           python3 --version
           java -version
           gradle --version
@@ -61,8 +62,8 @@ jobs:
           gradle -p plugin-runtime-spike --no-daemon clean assembleDebug
           APK="plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          "$ANDROID_SDK_ROOT/build-tools/37.0.0/aapt" dump badging "$APK" | tee plugin-runtime-spike/build-badging.txt
-          "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging "$APK" | tee plugin-runtime-spike/build-badging.txt
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 
       - name: Install and launch on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
