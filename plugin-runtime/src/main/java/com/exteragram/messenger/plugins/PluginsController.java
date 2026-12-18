@@ -1,7 +1,24 @@
 package com.exteragram.messenger.plugins;
 
 import com.exteragram.hook.HookHandle;
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.plugins.hooks.HookRecord;
+import com.exteragram.messenger.plugins.hooks.PluginsHooks;
+import com.exteragram.messenger.plugins.models.SettingItem;
+import com.exteragram.messenger.plugins.pip.PipController;
+import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.Utilities;
+import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.chaquo.python.PyObject;
 import de.robv.android.xposed.XC_MethodHook;
 import java.util.ArrayList;
@@ -20,8 +37,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * hook registration/cleanup and settings snapshots. It does not expose a
  * public repository/catalog and does not claim that plugin loading is ready.
  */
-public final class PluginsController {
+public final class PluginsController implements PluginsHooks {
     private static final PluginsController INSTANCE = new PluginsController();
+    private static final ConcurrentHashMap<String, PluginsEngine> ENGINES = new ConcurrentHashMap<>();
+    private static final ExecutorService PLUGINS_QUEUE = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "OpexlessPluginsQueue");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** Shared host state consumed by the pinned Python and Elyx SDKs. */
+    public final ConcurrentHashMap<String, Plugin> plugins = new ConcurrentHashMap<>();
+    public volatile File pluginsDir;
+    public volatile SharedPreferences preferences;
+    private final ConcurrentHashMap<String, List<SettingItem>> declaredSettings = new ConcurrentHashMap<>();
+    private volatile boolean initialized;
 
     private final ConcurrentHashMap<String, CopyOnWriteArrayList<HookRecord>> hooks =
             new ConcurrentHashMap<>();
@@ -37,6 +67,137 @@ public final class PluginsController {
     public static PluginsController getInstance() {
         return INSTANCE;
     }
+
+    /** Mutable global registry expected by the pinned Elyx engine. */
+    public static ConcurrentHashMap<String, PluginsEngine> getEngines() {
+        return ENGINES;
+    }
+
+    public static void registerEngine(String id, PluginsEngine engine) {
+        if (id == null || id.trim().isEmpty() || engine == null) {
+            throw new IllegalArgumentException("Engine id and implementation are required");
+        }
+        ENGINES.put(id, engine);
+    }
+
+    public static void unregisterEngine(String id, PluginsEngine engine) {
+        if (id != null && engine != null) ENGINES.remove(id, engine);
+    }
+
+    public static boolean isPluginEngineAvailable() {
+        for (PluginsEngine engine : ENGINES.values()) {
+            try { if (engine.isEngineAvailable()) return true; }
+            catch (Throwable ignored) { }
+        }
+        return false;
+    }
+
+    /** Must be called by the real host bridge before _sdk_version.__start__(). */
+    public synchronized void configure(Context context) {
+        if (context == null) throw new IllegalArgumentException("Application context is required");
+        Context app = context.getApplicationContext();
+        pluginsDir = new File(app.getFilesDir(), "plugins");
+        if (!pluginsDir.isDirectory() && !pluginsDir.mkdirs() && !pluginsDir.isDirectory()) {
+            throw new IllegalStateException("Unable to create plugin directory: " + pluginsDir);
+        }
+        preferences = app.getSharedPreferences("plugin_settings", Context.MODE_PRIVATE);
+    }
+
+    public boolean isInitialized() { return initialized; }
+
+    /** Initialize all registered engines and complete once every callback returns. */
+    public void init(Runnable callback) {
+        stopping.set(false);
+        initialized = false;
+        final List<PluginsEngine> engines = new ArrayList<>(ENGINES.values());
+        if (engines.isEmpty()) {
+            initialized = true;
+            runCallback(callback);
+            return;
+        }
+        final AtomicInteger remaining = new AtomicInteger(engines.size());
+        for (PluginsEngine engine : engines) {
+            final AtomicBoolean engineCompleted = new AtomicBoolean(false);
+            Runnable engineDone = () -> {
+                if (!engineCompleted.compareAndSet(false, true)) return;
+                if (remaining.decrementAndGet() == 0) {
+                    initialized = true;
+                    runCallback(callback);
+                }
+            };
+            try { engine.init(engineDone); }
+            catch (Throwable ignored) { engineDone.run(); }
+        }
+    }
+
+    /** Shut engines down serially so resources are released in a deterministic order. */
+    public void shutdown(Runnable callback) {
+        initialized = false;
+        stopping.set(true);
+        final List<PluginsEngine> engines = new ArrayList<>(ENGINES.values());
+        shutdownEngineAt(engines, engines.size() - 1, callback);
+    }
+
+    private void shutdownEngineAt(List<PluginsEngine> engines, int index, Runnable callback) {
+        if (index < 0) {
+            shutdown();
+            runCallback(callback);
+            return;
+        }
+        PluginsEngine engine = engines.get(index);
+        AtomicBoolean once = new AtomicBoolean(false);
+        Runnable next = () -> {
+            if (once.compareAndSet(false, true)) shutdownEngineAt(engines, index - 1, callback);
+        };
+        try { engine.shutdown(next); }
+        catch (Throwable ignored) { next.run(); }
+    }
+
+    public static void runOnPluginsQueue(Runnable runnable) {
+        if (runnable != null) PLUGINS_QUEUE.execute(runnable);
+    }
+
+    private static void runCallback(Runnable callback) {
+        if (callback == null) return;
+        try { callback.run(); } catch (Throwable ignored) { }
+    }
+
+    public PluginsEngine getPluginEngine(String pluginId) {
+        if (pluginId == null) return null;
+        Plugin plugin = plugins.get(pluginId);
+        return plugin == null || plugin.getEngine() == null ? null : ENGINES.get(plugin.getEngine());
+    }
+
+    public List<SettingItem> getPluginSettingsList(String pluginId) {
+        return pluginId == null ? null : declaredSettings.get(pluginId);
+    }
+
+    public void notifyPluginsChanged() {
+        // NotificationCenter/UI updates are wired with the installed-plugin screen.
+    }
+
+    public boolean isPluginPinned(String pluginId) {
+        return pluginId != null && ExteraConfig.pinnedPlugins.contains(pluginId);
+    }
+
+    public void setPluginPinned(String pluginId, boolean pinned) {
+        if (pluginId == null || pluginId.isEmpty()) return;
+        Set<String> copy = ConcurrentHashMap.newKeySet();
+        copy.addAll(ExteraConfig.pinnedPlugins);
+        if (pinned) copy.add(pluginId); else copy.remove(pluginId);
+        ExteraConfig.setPinnedPlugins(copy);
+    }
+
+    public void clearPluginSettingsPreferences(String pluginId, boolean clearEnabledState) {
+        if (pluginId == null || preferences == null) return;
+        SharedPreferences.Editor editor = preferences.edit();
+        String prefix = pluginId + ":";
+        for (String key : preferences.getAll().keySet()) if (key.startsWith(prefix)) editor.remove(key);
+        if (clearEnabledState) editor.remove(PREF_PLUGIN_ENABLED_KEY_PREFIX + pluginId);
+        editor.apply();
+    }
+
+    public static final String PREF_PLUGIN_ENABLED_KEY_PREFIX = "plugin_enabled_";
 
     /** Called by the host only after Python and the SDK have initialized. */
     public void setPluginActive(String pluginId, boolean active) {
@@ -136,16 +297,19 @@ public final class PluginsController {
     }
 
     public void shutdown() {
-        if (!stopping.compareAndSet(false, true)) return;
+        stopping.set(true);
+        initialized = false;
         for (String pluginId : new ArrayList<>(hooks.keySet())) removeHooksByPluginId(pluginId);
         activePlugins.clear();
         settings.clear();
         menuItems.clear();
+        declaredSettings.clear();
     }
 
     /** Re-enable the registry after a complete host shutdown/restart. */
     public void resetForStartup() {
         stopping.set(false);
+        initialized = false;
     }
 
     public int getHookCount(String pluginId) {
@@ -171,6 +335,86 @@ public final class PluginsController {
             }
         }
         if (records.isEmpty()) hooks.remove(pluginId, records);
+    }
+
+    @Override public TLObject executePreRequestHook(String requestName, int account, TLObject request) {
+        return request;
+    }
+
+    @Override public PostRequestResult executePostRequestHook(
+            String requestName, int account, TLObject response, TLRPC.TL_error error) {
+        return new PostRequestResult(response, error);
+    }
+
+    @Override public TLRPC.Update executeUpdateHook(String updateName, int account, TLRPC.Update update) {
+        return update;
+    }
+
+    @Override public TLRPC.Updates executeUpdatesHook(String containerName, int account, TLRPC.Updates updates) {
+        return updates;
+    }
+
+    @Override public SendMessagesHelper.SendMessageParams executeSendMessageHook(
+            int account, SendMessagesHelper.SendMessageParams params) {
+        return params;
+    }
+
+    public static final class HookResult<T> {
+        public T result;
+        public boolean cancel;
+        public boolean isFinal;
+        public HookResult(T result, boolean cancel, boolean isFinal) {
+            this.result = result;
+            this.cancel = cancel;
+            this.isFinal = isFinal;
+        }
+    }
+
+    public static final class PluginValidationResult {
+        public Plugin plugin;
+        public String error;
+        public PluginValidationResult(Plugin plugin, String error) {
+            this.plugin = plugin;
+            this.error = error;
+        }
+    }
+
+    /** Full JVM method contract mirrored from the pinned ExteraGram SDK revision. */
+    public interface PluginsEngine {
+        boolean isPlugin(File file, MessageObject messageObject);
+        default Map<String, String> parsePluginMetadata(String filePath) { return null; }
+        boolean isEngineAvailable();
+        void init(Runnable callback);
+        void checkDevServer();
+        void shutdown(Runnable callback);
+        void setPluginEnabled(String pluginId, boolean enabled, Utilities.Callback<String> callback);
+        void deletePlugin(String pluginId, Utilities.Callback<String> callback);
+        String getPluginPath(String id);
+        boolean canOpenInExternalApp();
+        void openInExternalApp(String id);
+        void sharePlugin(String id);
+        List<SettingItem> loadPluginSettings(String id);
+        Object getPluginSetting(String pluginId, String key, Object defaultValue);
+        void setPluginSetting(String pluginId, String key, Object value);
+        void clearPluginSettings(String pluginId);
+        Map<String, ?> getAllPluginSettings(String pluginId);
+        void executeOnAppEvent(String eventType);
+        HookResult<TLObject> executePreRequestHook(String requestName, int account, TLObject request, String pluginId);
+        HookResult<PostRequestResult> executePostRequestHook(
+                String requestName, int account, TLObject response, TLRPC.TL_error error, String pluginId);
+        HookResult<TLRPC.Update> executeUpdateHook(String updateName, int account, TLRPC.Update update, String pluginId);
+        HookResult<TLRPC.Updates> executeUpdatesHook(
+                String containerName, int account, TLRPC.Updates updates, String pluginId);
+        HookResult<SendMessagesHelper.SendMessageParams> executeSendMessageHook(
+                int account, SendMessagesHelper.SendMessageParams params, String pluginId);
+        void showInstallDialog(BaseFragment fragment, InstallPluginBottomSheet.PluginInstallParams params);
+        void loadPluginFromFile(
+                String filePath, Plugin pluginMetadata, Utilities.Callback<String> callback,
+                PipController.InstallerDelegate delegate);
+        void openPluginSettings(String id, BaseFragment fragment);
+        void openPluginSettings(Plugin plugin, BaseFragment fragment);
+        void openPluginSetting(Plugin plugin, String linkAlias, BaseFragment fragment);
+        void openPluginSetting(String pluginId, String linkAlias, BaseFragment fragment);
     }
 
     private interface Matcher { boolean matches(HookRecord record); }
