@@ -1,0 +1,163 @@
+# Opexless Host API audit — Stage 2
+
+Audit date: 2026-12-18  
+Target APK: Opexgram 13.4.6-beta11, versionCode 74219  
+Target package after rebrand: `com.opexless.dev`  
+Pinned ExteraGram source revision: `b4d852f48f2734a0bee1a74a0939be621612262a`  
+Pinned Python SDK: `1.4.6.5`
+
+## 1. Evidence and scope
+
+The audit used the original reverse-engineering artifact from GitHub Actions run [50135335355](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50135335355), artifact [17152783438](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50135335355/artifacts/17152783438). The archive contains Apktool Smali for all five DEX files and JADX Java-like output. The original APK SHA-256 recorded by the reconstruction pipeline is:
+
+`41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`
+
+This is a descriptor and class-presence audit, not a claim that JADX output is compilable source. Smali remains authoritative for method descriptors and bytecode control flow. The source-only upstream snapshots under `third_party/exteragram/` remain untouched.
+
+## 2. First concrete incompatibility: BuildVars
+
+The pinned SDK's `_sdk_version.py` reads:
+
+- `org.telegram.messenger.BuildVars.BUILD_VERSION` as an integer to decide safe-mode compatibility and whether to initialize Elyx.
+- `org.telegram.messenger.BuildVars.BUILD_VERSION_STRING` for version-facing plugin checks.
+
+The Opexgram APK contains `BuildVars.BUILD_VERSION_STRING`, initialized to `13.4.6-beta11`, but **does not contain `BUILD_VERSION:I`**. The APK versionCode is `74219`. Therefore the current SDK cannot safely execute `_sdk_version.__start__()` against the unmodified host: the integer field lookup will fail before the full SDK startup completes.
+
+Required compatibility change: add the integer `BUILD_VERSION` field to the existing `org.telegram.messenger.BuildVars` class and initialize it from the verified app versionCode (74219). Do not create a second `BuildVars` class. Keep `BUILD_VERSION_STRING` unchanged.
+
+The SDK also reads `com.exteragram.messenger.ExteraConfig.pluginsSafeMode` and the logging path reads `ExteraConfig.pluginsDevMode`. Neither the ExteraGram class nor those fields exist in the Opexgram DEX. Opexless needs a real settings-backed compatibility class, not a probe stub.
+
+## 3. Host class presence
+
+### Existing Telegram classes in the original DEX
+
+The following classes are present in the original APK and can be reused after checking each method/field descriptor used by the SDK:
+
+- `org.telegram.messenger.ApplicationLoader`
+- `org.telegram.messenger.BuildVars`
+- `org.telegram.messenger.AndroidUtilities`
+- `org.telegram.messenger.FileLoader`
+- `org.telegram.messenger.MessageObject`
+- `org.telegram.messenger.MessagesController`
+- `org.telegram.messenger.MessagesStorage`
+- `org.telegram.messenger.NotificationCenter`
+- `org.telegram.messenger.SendMessagesHelper`
+- `org.telegram.messenger.UserConfig`
+- `org.telegram.messenger.Utilities`
+- `org.telegram.messenger.FileLog`
+- `org.telegram.messenger.SharedConfig`
+- `org.telegram.tgnet.ConnectionsManager`
+- `org.telegram.tgnet.TLObject`
+- `org.telegram.tgnet.TLRPC`
+- `org.telegram.ui.ActionBar.BaseFragment`
+- `org.telegram.ui.ActionBar.Theme`
+- `org.telegram.ui.Cells.ChatMessageCell`
+- `org.telegram.ui.Components.MediaActionDrawable`
+- `org.telegram.ui.LaunchActivity`
+
+Verified useful host anchors:
+
+- `ApplicationLoader.applicationContext` exists as a static volatile `Context`.
+- `ApplicationLoader.getFilesDirFixed(): File` exists.
+- `BuildVars.BUILD_VERSION_STRING` exists; `BuildVars.BUILD_VERSION` does not.
+- `UserConfig.selectedAccount` and the Telegram account/controller classes are part of the original DEX.
+- `FileLog` exists and can back the Opexless logging adapter.
+
+### Missing ExteraGram compatibility classes
+
+The original DEX has no definitions for these required plugin-facing classes:
+
+- `com.exteragram.messenger.ExteraConfig`
+- `com.exteragram.messenger.plugins.PluginsController`
+- `com.exteragram.messenger.plugins.PluginsConstants`
+- `com.exteragram.messenger.plugins.Plugin`
+- `com.exteragram.messenger.plugins.utils.ClassProxy`
+- `com.exteragram.messenger.utils.AppUtils`
+- `com.exteragram.messenger.utils.IntentsController`
+- `com.exteragram.messenger.plugins.hooks.*`
+- `com.exteragram.messenger.plugins.models.*`
+- `com.exteragram.messenger.plugins.pip.PipController`
+- `com.exteragram.messenger.plugins.ui.*`
+- `com.exteragram.messenger.plugins.ui.components.*`
+- `com.exteragram.messenger.plugins.xposed.PyMethodHook`
+- `com.exteragram.messenger.plugins.xposed.PyMethodReplacement`
+
+These are not satisfied by the disposable probe's same-named Java stubs. The production implementation must provide real controller, lifecycle, settings, hook ownership, UI delegates and file operations backed by Opexless.
+
+### Runtime dependencies absent from the original DEX
+
+The original APK also does not define the following classes:
+
+- Chaquopy: `com.chaquo.python.Python`, `PyObject`, and related runtime classes.
+- Xposed-compatible API: `de.robv.android.xposed.XposedBridge`, `XC_MethodHook`, and related classes.
+- ExteraHook: `com.exteragram.hook.ExteraHook`, `HookTarget`, `Interceptor`, and related types.
+- DexMaker: `com.android.dx.DexMaker` and its API.
+- MVEL: `org.mvel2.MVEL`.
+- AndroidX Core: `androidx.core.content.ContextCompat`.
+
+These dependencies are present in the isolated Gradle probe's dependency graph, but are not part of the original production APK. A successful probe build does not make them available to `com.opexless.dev`. Their DEX, resources, native libraries and ABI-specific files need a separately validated packaging/merge plan.
+
+## 4. SDK startup dependency chain
+
+At app build 74219, the intended upstream call path is:
+
+1. `_sdk_version.__start__()`
+2. `check_safemode()` — reads `ExteraConfig.pluginsSafeMode` and `BuildVars.BUILD_VERSION`.
+3. `setup_hooks()` — resolves `PluginsController`, `XposedBridge`, `PyMethodHook`; registers cleanup hook(s).
+4. Since 74219 is at or above 66999, imports `elyxcore` and calls `elyxcore._setup()`.
+5. `elyxcore._engine._setup()` imports and creates `ElyxEngine`.
+6. Elyx import-time dependencies include `PluginsController`, `Plugin`, `PluginsHooks`, settings models, `PipController`, plugin UI/delegate classes, `PyMethodHook`, XposedBridge, MVEL, AndroidX Core, Telegram classes, and the SDK's Java proxy helpers.
+
+This means a Python-only or `BasePlugin`-import-only test is insufficient. The first production-host acceptance test must execute the real `__start__()` with the full import-time host surface and prove Elyx setup returns successfully.
+
+## 5. Confirmed Telegram host entrypoint descriptors
+
+The original APK contains these exact Smali methods:
+
+| Purpose | Exact method descriptor | Visibility |
+|---|---|---|
+| Request pipeline | `ConnectionsManager.sendRequestInternal(TLObject, RequestDelegate, RequestDelegateTimestamp, QuickAckDelegate, WriteToSocketDelegate, int, int, int, boolean, int): void` | private |
+| Single update | `MessagesController.processUpdateArray(ArrayList, ArrayList, ArrayList, boolean, int): boolean` | public |
+| Updates container | `MessagesController.processUpdates(TLRPC.Updates, boolean): void` | public |
+| Send message | `SendMessagesHelper.sendMessage(SendMessageParams): void` | public |
+
+The exact Smali descriptors are:
+
+```text
+Lorg/telegram/tgnet/ConnectionsManager;->sendRequestInternal(Lorg/telegram/tgnet/TLObject;Lorg/telegram/tgnet/RequestDelegate;Lorg/telegram/tgnet/RequestDelegateTimestamp;Lorg/telegram/tgnet/QuickAckDelegate;Lorg/telegram/tgnet/WriteToSocketDelegate;IIIZI)V
+
+Lorg/telegram/messenger/MessagesController;->processUpdateArray(Ljava/util/ArrayList;Ljava/util/ArrayList;Ljava/util/ArrayList;ZI)Z
+
+Lorg/telegram/messenger/MessagesController;->processUpdates(Lorg/telegram/tgnet/TLRPC$Updates;Z)V
+
+Lorg/telegram/messenger/SendMessagesHelper;->sendMessage(Lorg/telegram/messenger/SendMessagesHelper$SendMessageParams;)V
+```
+
+No ExteraGram plugin dispatch calls are present in these original methods. The host integration therefore needs explicit, carefully placed Opexless dispatch calls. The request hook must run before TLObject serialization; update hooks must preserve the original update ordering and processing queues; send-message hooks must preserve all fields and cancellation semantics of `SendMessageParams`. Post-request interception belongs at the response/error delivery path, not at request serialization.
+
+The full method bodies, try/catch regions, queue dispatch and callback ownership must be rechecked immediately before any Smali patch. Descriptors alone do not authorize a patch offset.
+
+## 6. Required Opexless implementation layers
+
+The host port should be split so the Python SDK does not depend on UI code during basic startup:
+
+1. **Compatibility primitives:** add the missing integer build field to the existing BuildVars; implement settings-backed ExteraConfig; implement AppUtils logging against FileLog; port ClassProxy against the pinned DexMaker/MVEL APIs.
+2. **Runtime controller:** implement the plugin registry, serial plugin queue, lifecycle state, settings persistence, event hooks, hook ownership and cleanup. Keep the public JVM method names/signatures expected by the pinned SDK.
+3. **Hook adapters:** implement PyMethodHook/PyMethodReplacement and Xposed/ExteraHook adapters. Verify hook installation, callback dispatch, unhook and plugin-scoped cleanup on-device.
+4. **Elyx bootstrap surface:** implement the models, PipController contract, UI/delegate contracts and Intent bridge required by Elyx imports. UI actions must route to Opexless screens; no public plugin catalog/repository browser is in scope.
+5. **Telegram pipeline adapters:** insert and test pre/post request, single-update, updates-container and send-message dispatch at the exact methods listed above.
+6. **Acceptance probes:** run real `__start__()`; load/enable/disable/unload a minimal `.plugin`; separately load/enable/unload an actual `.elyx`; verify settings persistence, hooks, queue behavior, rollback and cleanup.
+
+## 7. Build boundary and safety
+
+- Do not copy the disposable probe's `com.exteragram.*` or `org.telegram.*` stubs into the production APK.
+- Do not add a second copy of any existing `org.telegram.*` class.
+- Do not modify the main APK or its five original DEX files while the compatibility layer is still incomplete.
+- Keep the original Apktool/JADX artifact immutable and use it as the reference for class and descriptor validation.
+- The current primary build is an Apktool rebrand/rebuild workflow, not a reconstructed Gradle application. A reproducible DEX/dependency/native-library merge path is a separate required gate before shipping the runtime.
+
+## 8. Audit conclusion
+
+The original Telegram host classes needed for client data, account access, UI, file handling and request/update/send-message pipelines are present. The ExteraGram plugin host namespace, plugin controller, Python bridge classes, Xposed-compatible hook layer, ExteraHook, Chaquopy, DexMaker and MVEL are absent from the original APK. In addition, the pinned SDK expects `BuildVars.BUILD_VERSION`, which the Opexgram APK does not expose.
+
+The next implementation unit is therefore not a UI screen. It is the compatibility/runtime foundation: BuildVars compatibility, ExteraConfig/AppUtils, the real PluginsController API, hook adapters and Elyx import surface. Only after these compile against the pinned dependencies and pass the standalone emulator tests should the host pipeline be patched.
