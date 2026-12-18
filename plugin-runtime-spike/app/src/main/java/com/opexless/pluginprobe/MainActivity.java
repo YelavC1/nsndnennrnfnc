@@ -63,6 +63,10 @@ public final class MainActivity extends Activity {
             Class.forName("de.robv.android.xposed.XposedBridge");
             Class.forName("com.android.dx.TypeId");
             Class.forName("org.mvel2.MVEL");
+            Class.forName("com.exteragram.messenger.plugins.hooks.HookFilter");
+            Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodHook");
+            Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodReplacement");
+            verifyPythonHookAdapterContracts();
 
             verifyProductionHostRegistry();
             verifyHostBootstrapGate();
@@ -74,6 +78,7 @@ public final class MainActivity extends Activity {
                     + "\nXposed bridge: present"
                     + "\nDexMaker: present"
                     + "\nMVEL: present"
+                    + "\nPython hook adapters: production classes and constructors present"
                     + "\nProduction host registry: lifecycle and cleanup passed"
                     + "\nHost bootstrap gate: fail-closed passed";
             Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
@@ -89,6 +94,22 @@ public final class MainActivity extends Activity {
         setContentView(view);
     }
 
+
+
+    private void verifyPythonHookAdapterContracts() throws Exception {
+        Class<?> hook = Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodHook");
+        Class<?> replacement = Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodReplacement");
+        Class<?> pyObject = Class.forName("com.chaquo.python.PyObject");
+        hook.getConstructor(String.class, pyObject);
+        hook.getConstructor(String.class, pyObject, int.class);
+        hook.getConstructor(String.class, pyObject, boolean.class, boolean.class);
+        hook.getConstructor(String.class, pyObject, int.class, boolean.class, boolean.class);
+        replacement.getConstructor(String.class, pyObject);
+        replacement.getConstructor(String.class, pyObject, int.class);
+        Class.forName("com.exteragram.messenger.plugins.hooks.HookFilter")
+                .getConstructor(String.class);
+        Log.i(TAG, "PYTHON_HOOK_ADAPTERS=PASS");
+    }
 
     private void verifyProductionHostRegistry() {
         PluginsController controller = PluginsController.getInstance();
