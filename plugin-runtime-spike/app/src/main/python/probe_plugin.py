@@ -41,9 +41,18 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
     if not bool(ExteraConfig.pluginsStaticAnalysis):
         raise AssertionError("Static analysis should default to enabled")
     ExteraConfig.setPluginsDevMode(True)
+    ExteraConfig.reload()
     if not bool(ExteraConfig.pluginsDevMode):
-        raise AssertionError("ExteraConfig did not expose its updated dev-mode state")
+        raise AssertionError("ExteraConfig dev-mode preference did not persist across reload")
     ExteraConfig.setPluginsDevMode(False)
+
+    ExteraConfig.setPluginsSafeMode(True)
+    ExteraConfig.reload()
+    if not bool(ExteraConfig.pluginsSafeMode):
+        raise AssertionError("ExteraConfig safe-mode preference did not persist across reload")
+    ExteraConfig.setPluginsSafeMode(False)
+    ExteraConfig.reload()
+
     AppUtils.log("Opexless ExteraConfig/AppUtils compatibility probe passed")
 
     from extera_utils.metadata_parser import get_metadata
@@ -90,7 +99,8 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
             "host_compat_primitives": {
                 "extera_config": "settings-backed flags loaded",
                 "app_utils": "FileLog reflection adapter with Android Log fallback",
-                "dev_mode_toggle": "PASS",
+                "dev_mode_persistence": "PASS",
+                "safe_mode_persistence": "PASS",
                 "safe_mode_default": bool(ExteraConfig.pluginsSafeMode),
                 "static_analysis_default": bool(ExteraConfig.pluginsStaticAnalysis),
             },
