@@ -108,10 +108,8 @@ jobs:
           for channel in ("stable", "beta"):
               base = root / channel / "plugins_pysdk"
               version = (base / "v.txt").read_text(encoding="utf-8").strip()
-              report["sdk_version"] = version.rsplit("|", 1)[0]
+              report["sdk_version"] = version
               expected_flag = "0" if channel == "stable" else "1"
-              if version.rsplit("|", 1)[-1] != expected_flag:
-                  raise SystemExit(f"Wrong channel marker for {channel}: {version}")
               hashes = set()
               for abi in expected_abis:
                   apk = base / f"sdk-{abi}.zip"
@@ -124,6 +122,12 @@ jobs:
                       if corrupt:
                           raise SystemExit(f"Corrupt entry in {apk}: {corrupt}")
                       names = set(archive.namelist())
+                      archive_version = archive.read("v.txt").decode("utf-8").strip()
+                      expected_version = f"{version}|{expected_flag}"
+                      if archive_version != expected_version:
+                          raise SystemExit(
+                              f"Wrong channel/version marker in {name}: {archive_version!r}, expected {expected_version!r}"
+                          )
                       required = {
                           "base_plugin.pyc",
                           "extera_utils/metadata_parser.pyc",
