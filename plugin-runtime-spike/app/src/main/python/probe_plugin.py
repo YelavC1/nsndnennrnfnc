@@ -7,17 +7,32 @@ import sys
 import zipfile
 
 
+EXPECTED_APP_BUILD = 74219  # Opexgram 13.4.6-beta11 from the immutable source APK.
+
+
 def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_archive_path: str) -> str:
     if sdk_directory_path not in sys.path:
         sys.path.insert(0, sdk_directory_path)
 
-    # The asset path and embedded version marker mirror ExteraGram's SDK bootstrap.
     with open(sdk_version_path, "r", encoding="utf-8") as version_file:
         sdk_version = version_file.read().strip()
     if not sdk_version or "|" in sdk_version:
         raise AssertionError(f"Unexpected APK SDK asset marker: {sdk_version!r}")
 
-    # Import the real SDK metadata parser and BasePlugin from the ABI-selected archive.
+    # ExteraGram's production PythonPluginsEngine sets these fields as part of
+    # __start__(), but that method also installs app hooks and starts the full
+    # Elyx host engine. Those production integrations are intentionally outside
+    # this isolated dependency probe. Reproduce only the initialized SDK state
+    # required by import-time version guards, using the exact Opexgram build.
+    import _sdk_version
+
+    _sdk_version.X.BUILD_VERSION = EXPECTED_APP_BUILD
+    _sdk_version.SafeModeImporter.I = True
+    if _sdk_version.X.BUILD_VERSION < 66999:
+        raise AssertionError("Probe app build is below the pinned SDK minimum")
+    if _sdk_version.SafeModeImporter.I is not True:
+        raise AssertionError("SDK import state was not initialized")
+
     from extera_utils.metadata_parser import get_metadata
     import base_plugin
 
@@ -36,7 +51,7 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
         if actual != expected:
             raise AssertionError(f".plugin metadata mismatch for {key}: {actual!r} != {expected!r}")
 
-    # Check the documented Elyx archive layout: refmap -> metainfo + main entrypoint.
+    # Validate Elyx's archive contract independently from the production engine.
     with zipfile.ZipFile(elyx_archive_path, "r") as archive:
         if archive.testzip() is not None:
             raise AssertionError("Elyx archive contains a corrupt member")
@@ -59,8 +74,14 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
             "sdk_version": sdk_version,
             "sdk_install_directory": "chaquopy/plugins-sdk",
             "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
+            "sdk_bootstrap": {
+                "mode": "isolated_import_state",
+                "app_build": _sdk_version.X.BUILD_VERSION,
+                "production_start_called": False,
+            },
             "plugin": plugin,
             "elyx": {
+                "validation": "archive_structure_only",
                 "id": metainfo["id"],
                 "name": metainfo["name"],
                 "entrypoint": main_file,
