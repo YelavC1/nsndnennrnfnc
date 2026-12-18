@@ -14,7 +14,6 @@ import com.exteragram.messenger.plugins.utils.PyObjectUtils;
 import com.exteragram.messenger.utils.AppUtils;
 import de.robv.android.xposed.XC_MethodReplacement;
 import de.robv.android.xposed.XposedBridge;
-import java.lang.reflect.InvocationTargetException;
 
 /** Xposed method replacement whose implementation is owned by a Python callback. */
 public final class PyMethodReplacement extends XC_MethodReplacement implements AutoCloseable {
@@ -47,16 +46,7 @@ public final class PyMethodReplacement extends XC_MethodReplacement implements A
 
     @Override public Object replaceHookedMethod(MethodHookParam param) {
         if (disabled || closed || !PluginsController.getInstance().isPluginActive(pluginId)) {
-            try {
-                return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
-            } catch (InvocationTargetException error) {
-                Throwable cause = error.getTargetException();
-                if (cause instanceof RuntimeException) throw (RuntimeException) cause;
-                if (cause instanceof Error) throw (Error) cause;
-                throw new RuntimeException(cause == null ? error : cause);
-            } catch (IllegalAccessException error) {
-                throw new IllegalStateException("Unable to invoke original hooked method", error);
-            }
+            return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
         }
 
         PyObject pyResult = null;
