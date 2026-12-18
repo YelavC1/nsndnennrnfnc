@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
                 if (name == null || name.isEmpty() || name.startsWith("/") ||
-                        name.indexOf('\\0') >= 0 || name.indexOf('\\\\') >= 0) {
+                        name.indexOf('\0') >= 0 || name.indexOf('\\') >= 0) {
                     throw new IOException("Invalid SDK archive path: " + name);
                 }
                 for (String part : name.split("/")) {
