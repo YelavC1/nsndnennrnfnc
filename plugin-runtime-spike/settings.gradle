@@ -27,5 +27,18 @@ includeBuild("exteraHook") {
     }
 }
 
+// Expose the transitive Prefab packages directly to the host app's CMake build,
+// matching exteraHook's own test-host dependency graph.
+includeBuild("exteraHook/third_party/LSPlant-master") {
+    dependencySubstitution {
+        substitute(module("com.exteragram.hook.thirdparty:lsplant")).using(project(":lsplant"))
+    }
+}
+includeBuild("exteraHook/third_party/shadowhook") {
+    dependencySubstitution {
+        substitute(module("com.bytedance.android:shadowhook")).using(project(":"))
+    }
+}
+
 rootProject.name = "OpexlessPluginRuntimeSpike"
 include(":app")
