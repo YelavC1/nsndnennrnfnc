@@ -105,7 +105,7 @@ jobs:
           import json, pathlib, re, subprocess, zipfile
           root = pathlib.Path("work/roundtrip")
           files = list(root.rglob("BuildVars.smali"))
-          files = [p for p in files if "Lorg/telegram/messenger/BuildVars;" in p.read_text(errors="replace").splitlines()[0:8].__str__()]
+          files = [p for p in files if any("Lorg/telegram/messenger/BuildVars;" in line for line in p.read_text(errors="replace").splitlines()[:8])]
           if len(files) != 1:
               raise SystemExit(f"Expected one BuildVars class after DEX round-trip, got {len(files)}")
           text = files[0].read_text(encoding="utf-8")
