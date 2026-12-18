@@ -24,6 +24,7 @@ dependencyResolutionManagement {
 includeBuild("exteraHook") {
     dependencySubstitution {
         substitute(module("com.exteragram.hook:hook-core")).using(project(":exterahook"))
+        substitute(module("com.bytedance.android:shadowhook")).using(project(":shadowhook"))
     }
 }
 
@@ -32,11 +33,6 @@ includeBuild("exteraHook") {
 includeBuild("exteraHook/third_party/LSPlant-master") {
     dependencySubstitution {
         substitute(module("com.exteragram.hook.thirdparty:lsplant")).using(project(":lsplant"))
-    }
-}
-includeBuild("exteraHook/third_party/shadowhook") {
-    dependencySubstitution {
-        substitute(module("com.bytedance.android:shadowhook")).using(project(":"))
     }
 }
 
