@@ -401,3 +401,42 @@ Importing `base_plugin.BasePlugin` loads several helper modules immediately. A p
 The `org.telegram.*` classes are expected to be reused from the Opexless DEX only after the relevant class names and JVM descriptors have been checked. The `com.exteragram.messenger.*` helpers are not part of Opexless today and require real adapters or implementations.
 
 The current Android probe's `com.exteragram.*` classes are intentionally test-only. They can prove that Chaquopy can import the SDK against a supplied API surface; they do not prove that the production Opexless bridges are complete. Before the main APK can claim ExteraGram plugin compatibility, the next acceptance test must execute a minimal plugin using the production host classes, not the probe stubs.
+
+
+## 14. Android runtime probe pass and Opexless bootstrap skeleton (2026-12-18)
+
+### 14.1. Confirmed Android probe result
+
+GitHub Actions run [50287227984](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50287227984) completed with **success**. The emulator installed and launched the disposable probe APK, and Logcat emitted `RESULT=PASS`.
+
+Observed on the emulator:
+- Chaquopy started Python `3.11.17`.
+- SDK archive `1.4.6.5` was extracted into the app-private `chaquopy/plugins-sdk` directory by the probe's bounded, path-checked extractor, including staging and atomic activation.
+- The pinned `extera_utils.metadata_parser` and `base_plugin.BasePlugin` imported successfully.
+- The upstream parser read the `.plugin` fixture and preserved ID, display name, author, version, requirements and app-version constraint.
+- The `.elyx` fixture passed ZIP integrity and refmap/metainfo/main-entry validation.
+- Xposed API, DexMaker and MVEL classes were present in the disposable APK.
+
+Artifact [17223295965](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50287227984/artifacts/17223295965) contains the APK, checksums and emulator logs.
+
+**Do not overstate this result:** this probe explicitly populated only the SDK import-guard state with immutable Opexgram build `74219`. It did not call upstream `_sdk_version.__start__()`, execute plugin lifecycle callbacks, install method hooks, initialize `plugin_settings` against production preferences, or start the production Elyx engine. The real `__start__()` performs those host integrations and must be exercised after the actual host compatibility layer exists. The Elyx fixture was validated structurally only.
+
+### 14.2. Opexless source skeleton
+
+A new source-only module has been added under `plugin-runtime/src/main/java/com/opexless/plugins/runtime/`:
+- `PythonPluginsEngine` — stateful Chaquopy/SDK bootstrap, SDK start gate, BasePlugin import, settings initialization and `.plugin` metadata validation.
+- `SdkArchiveInstaller` — ABI selection, SDK version verification, bounded ZIP extraction, required-module checks, staging and atomic activation.
+- `PluginHostBootstrap` — explicit seam for the real Opexless controller, Telegram classes, hook adapters and legacy preferences.
+- `PluginMetadata` and `PluginRuntimeState` — normalized SDK metadata and lifecycle state.
+
+The disposable probe's Gradle source set now includes this directory so the production skeleton is compiled against the same Android/Chaquopy dependency stack. The module is not yet merged into the primary APK. The current Apktool-only rebrand pipeline does not compile Java sources or merge a new DEX, so no attempt has been made to force these classes into the immutable original APK.
+
+### 14.3. Remaining work before production readiness
+
+1. Make the emulator probe call the production `SdkArchiveInstaller` rather than its earlier test-local extractor.
+2. Implement the real `PluginHostBootstrap` and ABI-compatible `com.exteragram.messenger.*` bridge backed by the existing Opexless Telegram DEX types. Do not copy probe stubs.
+3. Run the real SDK `_sdk_version.__start__()` with the production host API; confirm Xposed hook registration and Elyx engine setup on build `74219`.
+4. Add a minimal real Python plugin load/enable/disable/unload cycle and settings persistence test. Add actual Elyx load/enable/unload tests separately from the archive-shape check.
+5. Establish a reproducible DEX merge or source-rebuild path before integrating the new classes into the primary `com.opexless.dev` APK. Keep the original APK and its DEX inventory immutable until that path is independently validated.
+
+The currently compiled skeleton is a bootstrap boundary, not a finished plugin manager or a claim of full ExteraGram compatibility.
