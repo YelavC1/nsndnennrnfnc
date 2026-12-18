@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import com.chaquo.python.Python;
 import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PythonPluginsEngineAdapter;
 import com.opexless.plugins.runtime.PluginHostBootstrap;
 
@@ -110,6 +111,7 @@ public final class ExteraServices {
     public static void stopServices(Utilities.Callback<String> callback) {
         PluginsController.getInstance().shutdown(() -> {
             started = false;
+            ExteraConfig.setPluginsEngine(false);
             pythonEngine = null;
             if (callback != null) callback.run(null);
         });
