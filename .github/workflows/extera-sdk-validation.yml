@@ -1,0 +1,133 @@
+name: ExteraGram Plugin SDK Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/extera-sdk-validation.yml"
+      - "third_party/exteragram/plugins-pysdk/**"
+      - "licenses/exteragram/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opexless-extera-sdk-validation
+  cancel-in-progress: false
+
+jobs:
+  sdk-validation:
+    name: Test pinned SDK and build Python 3.11 archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install host-side test dependencies
+        run: python3 -m pip install --disable-pip-version-check PyYAML packaging
+
+      - name: Run upstream SDK unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$GITHUB_WORKSPACE/third_party/exteragram/plugins-pysdk"
+          cd "$SDK_ROOT"
+          PYTHONPATH="$SDK_ROOT/src:$SDK_ROOT/tests" \
+            python3 -m unittest discover -s tests -v 2>&1 \
+            | tee "$GITHUB_WORKSPACE/sdk-validation-unit-tests.log"
+
+      - name: Build stable and beta SDK archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$GITHUB_WORKSPACE/third_party/exteragram/plugins-pysdk"
+          cd "$SDK_ROOT"
+          python3 tools/build_sdk.py \
+            --out "$GITHUB_WORKSPACE/sdk-validation/stable" \
+            --channel stable \
+            --abi arm64-v8a --abi armeabi-v7a --abi x86 --abi x86_64
+          python3 tools/build_sdk.py \
+            --out "$GITHUB_WORKSPACE/sdk-validation/beta" \
+            --channel beta \
+            --abi arm64-v8a --abi armeabi-v7a --abi x86 --abi x86_64
+
+      - name: Validate archive contents and reproducibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import zipfile
+
+          root = Path("sdk-validation")
+          expected_abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+          report = {"python": "3.11", "sdk_version": None, "stable": [], "beta": [], "checks": {}}
+
+          for channel in ("stable", "beta"):
+              base = root / channel / "plugins_pysdk"
+              version = (base / "v.txt").read_text(encoding="utf-8").strip()
+              report["sdk_version"] = version.rsplit("|", 1)[0]
+              expected_flag = "0" if channel == "stable" else "1"
+              if version.rsplit("|", 1)[-1] != expected_flag:
+                  raise SystemExit(f"Wrong channel marker for {channel}: {version}")
+              hashes = set()
+              for abi in expected_abis:
+                  apk = base / f"sdk-{abi}.zip"
+                  if not apk.is_file():
+                      raise SystemExit(f"Missing SDK archive: {apk}")
+                  digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+                  hashes.add(digest)
+                  with zipfile.ZipFile(apk) as archive:
+                      corrupt = archive.testzip()
+                      if corrupt:
+                          raise SystemExit(f"Corrupt entry in {apk}: {corrupt}")
+                      names = set(archive.namelist())
+                      required = {
+                          "base_plugin.pyc",
+                          "extera_utils/metadata_parser.pyc",
+                          "elyxcore/_plugin.pyc",
+                          "elyxcore/_plugin_engine.pyc",
+                          "v.txt",
+                      }
+                      missing = sorted(required - names)
+                      if missing:
+                          raise SystemExit(f"{apk} misses {missing}")
+                  report[channel].append({"abi": abi, "sha256": digest, "bytes": apk.stat().st_size})
+              if len(hashes) != 1:
+                  raise SystemExit(f"SDK archives differ by ABI for {channel}")
+          report["checks"] = {
+              "same_stable_archive_for_all_abis": True,
+              "same_beta_archive_for_all_abis": True,
+              "stable_and_beta_channels_separated": (
+                  report["stable"][0]["sha256"] != report["beta"][0]["sha256"]
+              ),
+              "all_required_sdk_modules_present": True,
+              "all_archives_integrity_checked": True,
+          }
+          if not all(report["checks"].values()):
+              raise SystemExit("SDK validation checks failed")
+          Path("sdk-validation/report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload SDK test report and archives
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opexless-exteragram-python-sdk
+          path: |
+            sdk-validation/
+            sdk-validation-unit-tests.log
+          if-no-files-found: warn
+          retention-days: 7
