@@ -46,7 +46,9 @@ The build checks the package ID, application label, version metadata, five DEX f
 
 ## Plugin system
 
-The porting target is the ExteraGram plugin architecture, adapted to Opexless: Python .plugin and Elyx .elyx engines, Java method/event hooks, per-plugin settings and lifecycle, crash recovery, install analysis, and a manager for installed plugins. A public plugin catalog/repository browser is intentionally out of scope. The existing WidgetSandbox remains a separate isolated widget runtime. See [EXTERAGRAM_PLUGIN_PORTING.md](EXTERAGRAM_PLUGIN_PORTING.md) and [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md).
+The porting target is the ExteraGram plugin architecture, adapted to Opexless: Python .plugin and Elyx .elyx engines, Java method/event hooks, per-plugin settings and lifecycle, crash recovery, install analysis, and a manager for installed plugins. A public plugin catalog/repository browser is intentionally out of scope. The existing WidgetSandbox remains a separate isolated widget runtime.
+
+Pinned reference snapshots are stored under [third_party/exteragram/plugins-pysdk](third_party/exteragram/plugins-pysdk) (Python SDK) and [third_party/exteragram/android-plugin-host](third_party/exteragram/android-plugin-host) (Android host implementation). Both are unmodified references from one upstream revision; they are not yet integrated into the Opexless APK. See [EXTERAGRAM_PLUGIN_PORTING.md](EXTERAGRAM_PLUGIN_PORTING.md) for the porting map and current validation status.
 
 ## Reconstruction notes
 
@@ -58,5 +60,6 @@ The porting target is the ExteraGram plugin architecture, adapted to Opexless: P
 
 - The original Java/Kotlin project structure, Gradle scripts, dependency declarations and R8/ProGuard mapping are not present in the APK.
 - This is not a reconstructed Gradle project.
-- Plugin catalog, installer, pre-install scanner, permission enforcement and audit log have not yet been integrated.
+- Production Python runtime, host compatibility API, method-hook bridge, installer/analyzer, installed-plugin manager, per-plugin permissions and audit log have not yet been integrated. The imported ExteraGram source snapshots are references only; test-only Java stubs in the dependency probe are not production classes.
+- The public catalog/repository browser is intentionally excluded from the planned scope.
 - The APK has not been declared device-tested until installation and launch are checked on a real device.
