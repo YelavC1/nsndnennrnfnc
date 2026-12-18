@@ -159,9 +159,17 @@ jobs:
             set -euo pipefail
             APK="plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk"
             adb logcat -c
-            adb install -r "$APK"
+            {
+              echo "device_abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\\r')"
+              echo "android_api=$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+              echo "apk_bytes=$(stat -c '%s' "$APK")"
+            } | tee plugin-runtime-spike/emulator-device-info.txt
+            if ! adb install --abi x86_64 -r "$APK" 2>&1 | tee plugin-runtime-spike/install.log; then
+              adb logcat -d -b all > plugin-runtime-spike/install-failure-logcat.txt || true
+              exit 1
+            fi
             adb shell am force-stop com.opexless.pluginprobe
-            adb shell monkey -p com.opexless.pluginprobe 1
+            adb shell monkey -p com.opexless.pluginprobe 1 2>&1 | tee plugin-runtime-spike/launch.log
             sleep 12
             adb logcat -d -s OPEXLESS_PLUGIN_PROBE:I '*:S' | tee plugin-runtime-spike/emulator-smoke.log
             grep -q "RESULT=PASS" plugin-runtime-spike/emulator-smoke.log
@@ -183,6 +191,10 @@ jobs:
             plugin-runtime-spike/app/build/outputs/apk/debug/
             plugin-runtime-spike/build-badging.txt
             plugin-runtime-spike/emulator-smoke.log
+            plugin-runtime-spike/emulator-device-info.txt
+            plugin-runtime-spike/install.log
+            plugin-runtime-spike/install-failure-logcat.txt
+            plugin-runtime-spike/launch.log
             plugin-runtime-spike/apk-sha256.txt
             plugin-runtime-spike/sdk-output/plugins_pysdk/**
             plugin-runtime-spike/sdk-archive-validation.json
