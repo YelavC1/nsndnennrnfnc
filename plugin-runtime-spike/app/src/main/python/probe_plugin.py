@@ -34,8 +34,11 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
         raise AssertionError("SDK import state was not initialized")
 
     from com.exteragram.messenger import ExteraConfig
+    from com.exteragram.messenger.plugins import PluginsConstants
     from com.exteragram.messenger.utils import AppUtils
 
+    if PluginsConstants.APP_START != "app_start" or PluginsConstants.Strategy.CANCEL != "CANCEL":
+        raise AssertionError("PluginsConstants does not match the pinned upstream SDK contract")
     if bool(ExteraConfig.pluginsSafeMode):
         raise AssertionError("Safe mode should default to false in a fresh probe install")
     if not bool(ExteraConfig.pluginsStaticAnalysis):
@@ -98,6 +101,7 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
             "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
             "host_compat_primitives": {
                 "extera_config": "settings-backed flags loaded",
+                "plugins_constants": "upstream JVM constants contract passed",
                 "app_utils": "FileLog reflection adapter with Android Log fallback",
                 "dev_mode_persistence": "PASS",
                 "safe_mode_persistence": "PASS",
