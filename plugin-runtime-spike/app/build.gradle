@@ -5,6 +5,12 @@ plugins {
 
 android {
     namespace "com.opexless.pluginprobe"
+
+    // Compile the production runtime skeleton in the disposable probe build.
+    // It is not merged into the primary APK or treated as a finished host.
+    sourceSets {
+        main.java.srcDir("../../plugin-runtime/src/main/java")
+    }
     compileSdk 36
     buildToolsVersion "36.0.0"
 
