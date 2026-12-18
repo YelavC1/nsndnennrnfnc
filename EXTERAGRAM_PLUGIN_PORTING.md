@@ -260,3 +260,62 @@ This verifies SDK packaging and metadata/archive compatibility only. Loading a `
 - Upstream ExteraGram's pinned app has minSdk 24; the extracted Opexgram APK has minSdk 23. The probe currently uses 24. Any minSdk uplift in the main app is deferred until the runtime requirements are confirmed and the compatibility cost is documented.
 - WidgetSandbox remains separate and isolated. It is not a replacement for Python/Chaquopy plus the ExteraGram hook engine.
 - Plugin catalog/repository browsing remains excluded. The intended UI scope is the installed-plugin manager only.
+
+
+## 9. Stage 2 host compatibility contract (updated 2026-12-18)
+
+This section identifies the Java/Kotlin surface the pinned Python SDK expects from its host. The Android package ID remains `com.opexless.dev`; the `com.exteragram.messenger.*` package is a plugin-facing compatibility namespace only. It must not be used as the installed application's identity or brand.
+
+### 9.1. Host classes imported by the Python SDK
+
+| Host package | Classes / contracts | Required role |
+|---|---|---|
+| `com.exteragram.messenger.plugins` | `Plugin`, `PluginsController`, `PluginsController.PluginsEngine`, `HookResult`, `PluginValidationResult`, `PluginsConstants` | Plugin identity, installed registry, engine interface, lifecycle and hook result model |
+| `com.exteragram.messenger.plugins.hooks` | `PluginsHooks`, `HookFilter`, `HookRecord`, event/partial/Xposed hook records | Typed hook filters, ownership and cleanup |
+| `com.exteragram.messenger.plugins.models` | `SettingItem`, `SwitchSetting`, `InputSetting`, `SelectorSetting`, `EditTextSetting`, `HeaderSetting`, `DividerSetting`, `TextSetting`, `CustomSetting` | Settings declared by plugin code and surfaced by the client |
+| `com.exteragram.messenger.plugins.xposed` | `PyMethodHook`, `PyMethodReplacement` | Python callback adapters for method hooks and replacements |
+| `com.exteragram.messenger.plugins.pip` | `PipController`, `InstallerDelegate` | Per-plugin Python dependency install/removal |
+| `com.exteragram.messenger.plugins.ui` | `PluginsActivity`, `PluginSettingsActivity`, `PluginsInfoActivity` | Installed-plugin manager and settings navigation |
+| `com.exteragram.messenger.plugins.ui.components` | `InstallPluginBottomSheet.PluginInstallParams`, `PluginCellDelegate`, `PluginFileViewer`, `PluginRequirementsView` | Install, installed-list actions, file and requirements UI |
+
+The SDK also imports AndroidX, Chaquopy, Xposed-compatible, Java platform, and existing Telegram classes. The `org.telegram.*` runtime types must resolve to the original Opexless DEX classes; they must not be reimplemented as competing copies.
+
+### 9.2. PluginsController contract
+
+The upstream engine interface contains these responsibilities:
+- File recognition and metadata parsing.
+- Engine availability, start, shutdown and dev-server control.
+- Enable/disable, install, delete, share and external open.
+- Plugin path lookup and per-plugin settings read/write/reset.
+- Application lifecycle events.
+- Pre-request, post-request, single-update, updates-container and send-message hooks.
+- Install confirmation and settings navigation.
+
+The controller owns the installed-plugin registry, plugin queue, hook ownership, menu contributions, pinned IDs, settings invalidation, crash/safe-mode state and cleanup. An Opexless implementation must preserve the observable API signatures and lifecycle semantics while routing UI actions to Opexless screens and Telegram work to the real client classes.
+
+### 9.3. Runtime bootstrap sequence to reproduce
+
+1. Start Chaquopy with the application context and pinned Python 3.11 runtime.
+2. Select the stable or beta SDK asset for the current ABI; validate the embedded version marker.
+3. Extract the SDK into app-private storage with entry-count, expanded-size, per-file-size and compression-ratio limits. Extract to a temporary directory, validate required modules, then replace the previous SDK directory atomically.
+4. Append the SDK and plugin directories to Python `sys.path`.
+5. Import `plugin_settings` and initialize its migration against the host preference store.
+6. Import `base_plugin.BasePlugin`; only then expose the Python engine as ready.
+7. Scan installed plugin files, validate each plugin, load enabled plugins on a serial plugin queue, register settings and hooks, and notify the installed-list UI.
+8. On disable/unload/delete, cancel lifecycle tasks and remove every hook, menu contribution, local dependency root and plugin-owned resource before reporting completion.
+
+The current probe validates steps 1–3 partially and verifies that the SDK archive is importable for metadata parsing. It does not yet validate the complete sequence above, nor does it call `BasePlugin` lifecycle methods or install method hooks.
+
+### 9.4. Minimum compatibility acceptance tests
+
+- The real SDK archive imports `base_plugin.BasePlugin` under Chaquopy.
+- A `.plugin` sample is parsed by the upstream metadata parser; required fields, versions and requirements are preserved.
+- A `.elyx` archive is recognized through its refmap/metainfo and main module; bundled assets, strings and wheels resolve only inside their declared roots.
+- A minimal plugin can load, enable, receive app-start, save/read a setting, add/remove an event hook, and unload cleanly.
+- A method hook can be installed and removed; request/update/send-message host hooks preserve their native callback semantics.
+- A malformed plugin cannot leave partial registration behind; analyzer rejection, timeout/crash and safe-mode recovery do not prevent the client from starting.
+- The installed-plugin manager reflects enabled/error/not-responding state and can disable or delete the plugin.
+
+### 9.5. Scope boundary
+
+The Java files currently under `plugin-runtime-spike/app/src/main/java/com/exteragram/...` are test-only class-presence stubs. They are used solely to smoke-test Python SDK imports and are not the Opexless host implementation. Do not copy these stubs into the production APK or describe them as the completed compatibility layer. The production implementation must be ported against Opexless's exact Telegram classes, method descriptors and UI.
