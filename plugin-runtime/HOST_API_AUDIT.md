@@ -174,3 +174,16 @@ The following source files were fetched directly from the same upstream commit r
 - [Upstream PluginsController.kt](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/PluginsController.kt) is the authoritative JVM API contract for plugin registry, settings, event hooks, Xposed hooks, partial hooks, menu items, and engine delegation.
 
 The upstream `ExteraConfig.kt` and `AppUtils.java` are broad app-wide utilities with many unrelated ExteraGram dependencies. They should not be copied wholesale into Opexless. Implement the narrow SDK-required compatibility surface first, backed by Opexless preferences and FileLog, then add additional methods only when the pinned SDK or host snapshot demonstrably calls them.
+
+
+## 10. Bytecode insertion anchors identified in the original Smali
+
+The first pass through the actual method bodies identified logical hook boundaries. These are source line references in the reverse-engineering artifact's Apktool output, not hard-coded patch offsets; re-evaluate them after every rebuild.
+
+- **Pre-request:** `ConnectionsManager.smali`, `sendRequestInternal`, around lines 5538–5557. The existing bot/request skip logic has completed; `:cond_3` leads directly into `NativeByteBuffer` allocation and `TLObject.serializeToStream`. The plugin pre-request adapter belongs before serialization and must replace the request object used by the remaining method. A null result must use the existing stage-queue callback contract rather than invoking a callback on an arbitrary thread.
+- **Post-request:** `ConnectionsManager.smali`, `lambda$sendRequestInternal$8`, around lines 3447–3468. This helper delivers either `RequestDelegate.run(response, error)` or `RequestDelegateTimestamp.run(response, error, timestamp)`. Post-request transformation must occur before either callback and must preserve the correct callback variant and timestamp.
+- **Updates container:** `MessagesController.smali`, `processUpdates`, begins at line 182388. The method first inspects/removes message-ID updates and may post work to the storage queue. The container hook must be placed before that mutation/queue path, and a cancelled or replaced container must not bypass required queue/callback semantics.
+- **Single update:** `MessagesController.smali`, `processUpdateArray`, loop label `:goto_6` at line 173585. The item is loaded and cast to `TLRPC.Update` at line 173599, immediately before the existing per-update dispatch. The hook belongs after the cast and before type dispatch; a null result must skip only that update while preserving the loop index and the surrounding batch.
+- **Send message:** `SendMessagesHelper.smali`, `sendMessage(SendMessageParams)`, begins at line 89400. The parameter is copied into local `v0` at line 89405 and its first field is read at line 89408. The send hook belongs between those instructions. A replacement must update both the parameter register/local used by the remainder of the method; a null result must return before any message side effects.
+
+The four anchors above are now grounded in the original Smali. The post-request helper and the storage/stage queues are especially sensitive: do not implement them as generic callbacks on the Python thread.
