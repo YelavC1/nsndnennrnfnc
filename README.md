@@ -1,9 +1,9 @@
 <!-- opexless project identity -->
 <p align="center">
-  <img src="brand/opexless-icon.webp" width="176" height="176" alt="opexless app icon">
+  <img src="brand/opexless-icon.webp" width="176" height="176" alt="OpexLess app icon">
 </p>
 
-<h1 align="center">opexless</h1>
+<h1 align="center">OpexLess</h1>
 
 <p align="center">
   Android Telegram client reconstructed from the Opexgram 13.4.6-beta11 APK.
