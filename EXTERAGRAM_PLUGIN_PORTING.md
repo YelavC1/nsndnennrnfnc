@@ -435,7 +435,7 @@ The module is not yet merged into the primary APK. The current Apktool-only rebr
 
 ### 14.3. Remaining work before production readiness
 
-1. Make the emulator probe call the production `SdkArchiveInstaller` rather than its earlier test-local extractor.
+1. **Completed:** the emulator probe now calls the production `SdkArchiveInstaller`. Run [50289001308](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50289001308) verified ABI selection (`x86_64`), SDK version `1.4.6.5`, bounded extraction, required-module checks, staging and activation on Android. Artifact [17221569038](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50289001308/artifacts/17221569038), SHA-256 `e7dd03e00745031a06985662b48e7f00810fb57d98864df507cc282cd7b20906`.
 2. Implement the real `PluginHostBootstrap` and ABI-compatible `com.exteragram.messenger.*` bridge backed by the existing Opexless Telegram DEX types. Do not copy probe stubs.
 3. Run the real SDK `_sdk_version.__start__()` with the production host API; confirm Xposed hook registration and Elyx engine setup on build `74219`.
 4. Add a minimal real Python plugin load/enable/disable/unload cycle and settings persistence test. Add actual Elyx load/enable/unload tests separately from the archive-shape check.
