@@ -13,6 +13,10 @@ def run(sdk_archive_path: str, plugin_path: str, elyx_archive_path: str) -> str:
 
     # Import the real SDK metadata parser from the bundled sourceless .pyc archive.
     from extera_utils.metadata_parser import get_metadata
+    import base_plugin
+
+    if not hasattr(base_plugin, "BasePlugin"):
+        raise AssertionError("Pinned Python SDK did not define BasePlugin")
 
     plugin = get_metadata(plugin_path)
     required_plugin_fields = {
@@ -46,7 +50,7 @@ def run(sdk_archive_path: str, plugin_path: str, elyx_archive_path: str) -> str:
     return json.dumps(
         {
             "python": sys.version.split()[0],
-            "sdk_import": "extera_utils.metadata_parser",
+            "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
             "plugin": plugin,
             "elyx": {
                 "id": metainfo["id"],
