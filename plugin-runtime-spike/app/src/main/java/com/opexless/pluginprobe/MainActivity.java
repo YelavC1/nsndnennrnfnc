@@ -66,6 +66,10 @@ public final class MainActivity extends Activity {
 
     private File copyAsset(String assetName) throws IOException {
         File output = new File(getFilesDir(), assetName);
+        File parent = output.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Unable to create asset destination: " + parent);
+        }
         try (InputStream input = getAssets().open(assetName);
              FileOutputStream stream = new FileOutputStream(output)) {
             byte[] buffer = new byte[8192];
