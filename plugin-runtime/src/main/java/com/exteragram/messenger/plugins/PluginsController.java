@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
 
 /**
  * Opexless host facade required by the pinned ExteraGram Python SDK.
@@ -53,6 +54,7 @@ public final class PluginsController implements PluginsHooks {
     public volatile File pluginsDir;
     public volatile SharedPreferences preferences;
     public final ConcurrentHashMap<String, List<SettingItem>> settings = new ConcurrentHashMap<>();
+    public final PluginsWatchdog watchdog = new PluginsWatchdog(this);
     private volatile boolean initialized;
     /** Field name retained because the pinned SDK resolves it reflectively. */
     public volatile Runnable updateNotificationRunnable = () -> {};
@@ -105,6 +107,7 @@ public final class PluginsController implements PluginsHooks {
             throw new IllegalStateException("Unable to create plugin directory: " + pluginsDir);
         }
         preferences = app.getSharedPreferences("plugin_settings", Context.MODE_PRIVATE);
+        watchdog.start();
     }
 
     public boolean isInitialized() { return initialized; }
@@ -321,6 +324,7 @@ public final class PluginsController implements PluginsHooks {
     public void shutdown() {
         stopping.set(true);
         initialized = false;
+        watchdog.stop();
         for (String pluginId : new ArrayList<>(hooks.keySet())) removeHooksByPluginId(pluginId);
         activePlugins.clear();
         settings.clear();
@@ -332,6 +336,7 @@ public final class PluginsController implements PluginsHooks {
     public void resetForStartup() {
         stopping.set(false);
         initialized = false;
+        watchdog.start();
     }
 
     public int getHookCount(String pluginId) {
