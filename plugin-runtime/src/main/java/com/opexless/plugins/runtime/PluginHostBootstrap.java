@@ -5,6 +5,7 @@ import android.content.Context;
 import com.chaquo.python.Python;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -38,12 +39,8 @@ public interface PluginHostBootstrap {
         private final List<String> warnings;
 
         public HostReport(List<String> missingCapabilities, List<String> warnings) {
-            this.missingCapabilities = missingCapabilities == null
-                    ? Collections.emptyList()
-                    : List.copyOf(missingCapabilities);
-            this.warnings = warnings == null
-                    ? Collections.emptyList()
-                    : List.copyOf(warnings);
+            this.missingCapabilities = immutableCopy(missingCapabilities);
+            this.warnings = immutableCopy(warnings);
         }
 
         public boolean isReady() {
@@ -60,6 +57,13 @@ public interface PluginHostBootstrap {
 
         public static HostReport ready() {
             return new HostReport(Collections.emptyList(), Collections.emptyList());
+        }
+
+        private static List<String> immutableCopy(List<String> values) {
+            if (values == null || values.isEmpty()) {
+                return Collections.emptyList();
+            }
+            return Collections.unmodifiableList(new ArrayList<>(values));
         }
     }
 }
