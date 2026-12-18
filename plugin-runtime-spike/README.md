@@ -16,6 +16,8 @@ The SDK build step creates stable Python bytecode archives for all four ABI labe
 
 The Android smoke test selects the x86_64 SDK archive through the matching asset path, starts embedded Python, imports the actual SDK `base_plugin.BasePlugin` and metadata parser, parses a real `.plugin` fixture, and validates a minimal `.elyx` refmap/metainfo/main-module archive. It also checks that the Xposed API, DexMaker and MVEL classes are present.
 
+The probe reproduces only the initialized SDK import-guard state using the immutable Opexgram build number `74219`. It deliberately does not call upstream `_sdk_version.__start__()`: that method also registers Xposed hooks and starts the complete Elyx engine against the real Telegram host. Those operations require production Opexless host classes and are not represented by these test-only stubs. The Elyx fixture is currently checked structurally; the production Elyx engine is not initialized here.
+
 ## Test-only host stubs
 
 This app includes small `com.exteragram.*` and `org.telegram.*` class stubs only to satisfy SDK import-time type references during this isolated smoke test. They do **not** implement Opexless host functionality, Telegram API methods, reflection, method hooks, file operations or plugin lifecycle. They must never be copied into the production APK.
