@@ -7,9 +7,9 @@ import sys
 import zipfile
 
 
-def run(sdk_archive_path: str, sdk_version_path: str, plugin_path: str, elyx_archive_path: str) -> str:
-    if sdk_archive_path not in sys.path:
-        sys.path.insert(0, sdk_archive_path)
+def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_archive_path: str) -> str:
+    if sdk_directory_path not in sys.path:
+        sys.path.insert(0, sdk_directory_path)
 
     # The asset path and embedded version marker mirror ExteraGram's SDK bootstrap.
     with open(sdk_version_path, "r", encoding="utf-8") as version_file:
@@ -57,7 +57,7 @@ def run(sdk_archive_path: str, sdk_version_path: str, plugin_path: str, elyx_arc
         {
             "python": sys.version.split()[0],
             "sdk_version": sdk_version,
-            "sdk_asset": "plugins_pysdk/sdk-x86_64.zip",
+            "sdk_install_directory": "chaquopy/plugins-sdk",
             "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
             "plugin": plugin,
             "elyx": {
