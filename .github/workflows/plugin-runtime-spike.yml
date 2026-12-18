@@ -140,8 +140,17 @@ jobs:
           # LSPlant's C++20 configure needs Ninja >= 1.11; the runner image ships 1.10.2.
           python3 -m pip install --disable-pip-version-check --upgrade "ninja>=1.11"
           NINJA_BIN_DIR="$(python3 -c 'import ninja; print(ninja.BIN_DIR)')"
+          NINJA_BIN="$NINJA_BIN_DIR/ninja"
+          SDK_NINJA="$ANDROID_SDK_ROOT/cmake/3.31.0/bin/ninja"
+          test -x "$NINJA_BIN"
+          test -x "$SDK_NINJA"
+          # AGP invokes the Ninja shipped beside the Android SDK CMake, not PATH's Ninja.
+          install -m 0755 "$NINJA_BIN" "$SDK_NINJA"
           echo "$NINJA_BIN_DIR" >> "$GITHUB_PATH"
           export PATH="$NINJA_BIN_DIR:$PATH"
+          printf 'Android SDK CMake Ninja version: '
+          "$SDK_NINJA" --version
+          printf 'PATH Ninja version: '
           ninja --version
           python3 --version
           java -version
@@ -154,6 +163,7 @@ jobs:
           gradle -p plugin-runtime-spike --no-daemon clean assembleDebug
           APK="plugin-runtime-spike/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          unzip -l "$APK" | grep -F 'lib/arm64-v8a/libexterahook.so'
           "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging "$APK" | tee plugin-runtime-spike/build-badging.txt
           "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 
