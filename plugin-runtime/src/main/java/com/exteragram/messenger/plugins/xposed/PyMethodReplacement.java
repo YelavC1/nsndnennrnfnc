@@ -46,7 +46,12 @@ public final class PyMethodReplacement extends XC_MethodReplacement implements A
 
     @Override public Object replaceHookedMethod(MethodHookParam param) {
         if (disabled || closed || !PluginsController.getInstance().isPluginActive(pluginId)) {
-            return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+            try {
+                return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
+            } catch (ReflectiveOperationException error) {
+                // Preserve the original invocation failure; never silently replace it with null.
+                throw new IllegalStateException("Failed to invoke original method for plugin " + pluginId, error);
+            }
         }
 
         PyObject pyResult = null;
