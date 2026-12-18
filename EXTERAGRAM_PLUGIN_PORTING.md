@@ -215,4 +215,48 @@ Upstream ExteraGram вставляет базовые вызовы в host code 
 
 ## 7. Что ещё не выполнено
 
-На момент фиксации этого документа код полноценного Python runtime, SDK, method-hook engine, analyzer и installed-plugin manager в Opexless ещё не интегрирован. Не создавался плагин-совместимый APK. Не утверждалось, что любой ExteraGram-плагин запускается без адаптации. Следующий реальный этап после карты — проверить доступность/совместимость зависимостей и сделать минимальный runtime bootstrap, который можно собрать и протестировать отдельно.
+На момент текущего обновления Python runtime и SDK ещё не подключены к основному Opexless APK. Проверяется отдельный Android probe, который не меняет установленный клиент. Method-hook engine не интегрирован с Telegram host methods; Python SDK не подключён к Opexless host API; installed-plugin manager, analyzer UI, watchdog, safe mode и полноценный install/unload flow ещё не портированы. Нельзя считать, что произвольный ExteraGram-плагин уже запускается в Opexless.
+
+## 8. Stage 2 progress — runtime, SDK and plugin formats (2026-12-18)
+
+### 8.1. Pinned upstream SDK snapshot
+
+The full `plugins-pysdk/` subtree from ExteraGram commit `b4d852f48f2734a0bee1a74a0939be621612262a` has been copied without source edits to:
+
+`third_party/exteragram/plugins-pysdk/`
+
+Snapshot details:
+- 42 source, test, example and SDK build/signing files.
+- 565,299 source bytes.
+- SDK version recorded by the pinned source: `1.4.6.5`.
+- Includes `base_plugin.py`, `elyxcore`, hook utilities, plugin settings, lifecycle, intent/file helpers, metadata parser, tests and SDK archive builder.
+- Original ExteraGram headers are preserved. Attribution and additional terms remain in `licenses/exteragram/` and `THIRD_PARTY_NOTICES.md`.
+- Snapshot provenance and exact upstream revision: `third_party/exteragram/UPSTREAM_REVISION.md`.
+
+This is a source snapshot, not yet an adapted Opexless runtime. The Python SDK imports host-side Java APIs under `com.exteragram.messenger.*`; Opexless still needs matching host compatibility classes and controller contracts before SDK plugins can load.
+
+### 8.2. Dependency probe
+
+The standalone Android probe uses the pinned ExteraGram dependency versions:
+- Chaquopy 17.0.2 with embedded Python 3.11.
+- `com.exteragram.hook:hook-core:1.0.0`.
+- `com.bytedance.android:shadowhook:2.0.1`.
+- DexMaker 2.28.6.
+- MVEL 2.5.4.Final.
+
+Probe run **50216764518** completed the Android Gradle build successfully. Its emulator install/launch step was still running when this note was written. It is not yet a runtime pass until the emulator reports the success marker.
+
+The pinned ShadowHook AAR declares a compile SDK floor of 37, while the available CI SDK package mirror did not expose `platforms;android-37`. The current diagnostic probe therefore compiles against API 36 with the AGP experimental `android.experimental.disableCompileSdkChecks` flag. This is a build-only compatibility diagnostic, not yet an approved production configuration. The main Opexless APK's targetSdk is unchanged.
+
+### 8.3. Format-level validation being added
+
+The next probe revision builds the pinned SDK bytecode archive using Python 3.11 and runs the SDK's own Python unit tests. It then imports `extera_utils.metadata_parser` from the generated archive and parses a real `.plugin` fixture. A companion `.elyx` fixture checks the archive's `refmap.json`, `metainfo.json` and main-module layout.
+
+This verifies SDK packaging and metadata/archive compatibility only. Loading a `.plugin` class or running an `.elyx` plugin still requires the Opexless Java host API, engine lifecycle, hooks and settings bridge.
+
+### 8.4. Compatibility constraints to preserve
+
+- The app identity remains `com.opexless.dev`; plugin-facing API compatibility may retain the upstream `com.exteragram.messenger.*` package namespace as a compatibility surface. This does not change the Android applicationId.
+- Upstream ExteraGram's pinned app has minSdk 24; the extracted Opexgram APK has minSdk 23. The probe currently uses 24. Any minSdk uplift in the main app is deferred until the runtime requirements are confirmed and the compatibility cost is documented.
+- WidgetSandbox remains separate and isolated. It is not a replacement for Python/Chaquopy plus the ExteraGram hook engine.
+- Plugin catalog/repository browsing remains excluded. The intended UI scope is the installed-plugin manager only.
