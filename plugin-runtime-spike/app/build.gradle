@@ -71,6 +71,8 @@ android {
 
 dependencies {
     implementation "com.exteragram.hook:hook-core:1.0.2"
+    implementation "com.exteragram.hook.thirdparty:lsplant:6.4-extera.10"
+    implementation "com.bytedance.android:shadowhook:2.0.1"
     implementation "com.linkedin.dexmaker:dexmaker:2.28.6"
     implementation "org.mvel:mvel2:2.5.4.Final"
     implementation "androidx.core:core:1.15.0"
