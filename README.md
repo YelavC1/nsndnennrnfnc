@@ -54,12 +54,15 @@ Pinned reference snapshots are stored under [third_party/exteragram/plugins-pysd
 
 - [RECONSTRUCTION.md](RECONSTRUCTION.md) — APK inventory, round-trip results and current limitations.
 - [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md) — WidgetSandbox and plugin architecture research.
+- [PLUGIN_HOST_INTEGRATION_AUDIT.md](reconstruction/PLUGIN_HOST_INTEGRATION_AUDIT.md) — APK-derived host-method map, SDK version gap and exact hook descriptors.
+- [BUILD_VERSION_BRIDGE.md](tools/BUILD_VERSION_BRIDGE.md) — test-only BuildVars compatibility patch and validation scope.
 - [GitHub Actions](https://github.com/YelavC1/nsndnennrnfnc/actions) — build and validation workflows.
 
 ## Current limitations
 
 - The original Java/Kotlin project structure, Gradle scripts, dependency declarations and R8/ProGuard mapping are not present in the APK.
 - This is not a reconstructed Gradle project.
-- Production Python runtime, host compatibility API, method-hook bridge, installer/analyzer, installed-plugin manager, per-plugin permissions and audit log have not yet been integrated. The imported ExteraGram source snapshots are references only; test-only Java stubs in the dependency probe are not production classes.
+- The production Python runtime and SDK archive installer have passed isolated Android probe tests, but real host compatibility APIs, method-hook bridge, plugin lifecycle, production Elyx startup, installer/analyzer UI, installed-plugin manager, per-plugin permissions and audit log are not integrated into the primary APK. The imported ExteraGram source snapshots are references only; test-only Java stubs in the dependency probe are not production classes.
+- The original APK lacks integer `org.telegram.messenger.BuildVars.BUILD_VERSION`, which the pinned ExteraGram SDK requires. A test-only Smali patcher and disposable Apktool round-trip validation are being added; this is not yet a production patch.
 - The public catalog/repository browser is intentionally excluded from the planned scope.
 - The APK has not been declared device-tested until installation and launch are checked on a real device.
