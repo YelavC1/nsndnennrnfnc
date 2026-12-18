@@ -113,7 +113,8 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
 
     @Override public Object getPluginSetting(String pluginId, String key, Object defaultValue) {
         if (pluginId == null || key == null) return defaultValue;
-        return preferences.getAll().getOrDefault(pluginId + ":" + key, defaultValue);
+        Object value = preferences.getAll().get(pluginId + ":" + key);
+        return value == null ? defaultValue : value;
     }
 
     @Override public void setPluginSetting(String pluginId, String key, Object value) {
