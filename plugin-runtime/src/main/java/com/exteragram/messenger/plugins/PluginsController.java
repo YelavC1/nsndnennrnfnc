@@ -56,6 +56,10 @@ public final class PluginsController implements PluginsHooks {
     public final ConcurrentHashMap<String, List<SettingItem>> settings = new ConcurrentHashMap<>();
     public final PluginsWatchdog watchdog = new PluginsWatchdog(this);
     private volatile boolean initialized;
+    private volatile boolean initializing;
+    private final Set<String> attemptedEngines = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<String, String> engineInitializationErrors = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<Runnable> initCallbacks = new CopyOnWriteArrayList<>();
     /** Field name retained because the pinned SDK resolves it reflectively. */
     public volatile Runnable updateNotificationRunnable = () -> {};
 
@@ -83,11 +87,28 @@ public final class PluginsController implements PluginsHooks {
         if (id == null || id.trim().isEmpty() || engine == null) {
             throw new IllegalArgumentException("Engine id and implementation are required");
         }
-        ENGINES.put(id, engine);
+        boolean startLate;
+        synchronized (INSTANCE) {
+            ENGINES.put(id, engine);
+            INSTANCE.attemptedEngines.remove(id);
+            INSTANCE.engineInitializationErrors.remove(id);
+            startLate = INSTANCE.initialized && !INSTANCE.stopping.get();
+            if (startLate) {
+                INSTANCE.initialized = false;
+                INSTANCE.initializing = true;
+            }
+        }
+        if (startLate) INSTANCE.initializeNextEngineBatch();
     }
 
     public static void unregisterEngine(String id, PluginsEngine engine) {
-        if (id != null && engine != null) ENGINES.remove(id, engine);
+        if (id == null || engine == null) return;
+        synchronized (INSTANCE) {
+            if (ENGINES.remove(id, engine)) {
+                INSTANCE.attemptedEngines.remove(id);
+                INSTANCE.engineInitializationErrors.remove(id);
+            }
+        }
     }
 
     public static boolean isPluginEngineAvailable() {
@@ -111,36 +132,88 @@ public final class PluginsController implements PluginsHooks {
     }
 
     public boolean isInitialized() { return initialized; }
+    public boolean isInitializing() { return initializing; }
 
-    /** Initialize all registered engines and complete once every callback returns. */
+    /** Snapshot failures from the most recent engine-start pass. */
+    public Map<String, String> getEngineInitializationErrors() {
+        return Collections.unmodifiableMap(new java.util.HashMap<>(engineInitializationErrors));
+    }
+
+    /**
+     * Initialize registered engines until the registry is stable. This matters
+     * because the Python SDK registers Elyx from inside its own __start__ call.
+     */
     public void init(Runnable callback) {
-        stopping.set(false);
-        initialized = false;
-        final List<PluginsEngine> engines = new ArrayList<>(ENGINES.values());
-        if (engines.isEmpty()) {
-            initialized = true;
-            runCallback(callback);
+        synchronized (this) {
+            if (callback != null) initCallbacks.add(callback);
+            if (initializing) return;
+            if (initialized) {
+                if (callback != null) initCallbacks.remove(callback);
+                runCallback(callback);
+                return;
+            }
+            stopping.set(false);
+            initialized = false;
+            initializing = true;
+            attemptedEngines.clear();
+            engineInitializationErrors.clear();
+        }
+        initializeNextEngineBatch();
+    }
+
+    private void initializeNextEngineBatch() {
+        final List<Map.Entry<String, PluginsEngine>> pending = new ArrayList<>();
+        List<Runnable> completedCallbacks = null;
+        synchronized (this) {
+            for (Map.Entry<String, PluginsEngine> entry : ENGINES.entrySet()) {
+                if (!attemptedEngines.contains(entry.getKey())) {
+                    pending.add(new java.util.AbstractMap.SimpleImmutableEntry<>(
+                            entry.getKey(), entry.getValue()));
+                }
+            }
+            if (pending.isEmpty()) {
+                initializing = false;
+                initialized = engineInitializationErrors.isEmpty();
+                completedCallbacks = new ArrayList<>(initCallbacks);
+                initCallbacks.clear();
+            }
+        }
+
+        if (completedCallbacks != null) {
+            for (Runnable completed : completedCallbacks) runCallback(completed);
             return;
         }
-        final AtomicInteger remaining = new AtomicInteger(engines.size());
-        for (PluginsEngine engine : engines) {
-            final AtomicBoolean engineCompleted = new AtomicBoolean(false);
+
+        final AtomicInteger remaining = new AtomicInteger(pending.size());
+        for (Map.Entry<String, PluginsEngine> entry : pending) {
+            final String id = entry.getKey();
+            final PluginsEngine engine = entry.getValue();
+            final AtomicBoolean completed = new AtomicBoolean(false);
             Runnable engineDone = () -> {
-                if (!engineCompleted.compareAndSet(false, true)) return;
-                if (remaining.decrementAndGet() == 0) {
-                    initialized = true;
-                    runCallback(callback);
+                if (!completed.compareAndSet(false, true)) return;
+                synchronized (PluginsController.this) {
+                    if (ENGINES.get(id) == engine) attemptedEngines.add(id);
                 }
+                if (remaining.decrementAndGet() == 0) initializeNextEngineBatch();
             };
-            try { engine.init(engineDone); }
-            catch (Throwable ignored) { engineDone.run(); }
+            try {
+                engine.init(engineDone);
+            } catch (Throwable error) {
+                engineInitializationErrors.put(id,
+                        error.getClass().getName() + ": " + String.valueOf(error.getMessage()));
+                engineDone.run();
+            }
         }
     }
 
     /** Shut engines down serially so resources are released in a deterministic order. */
     public void shutdown(Runnable callback) {
-        initialized = false;
-        stopping.set(true);
+        synchronized (this) {
+            initialized = false;
+            initializing = false;
+            stopping.set(true);
+            attemptedEngines.clear();
+        }
         final List<PluginsEngine> engines = new ArrayList<>(ENGINES.values());
         shutdownEngineAt(engines, engines.size() - 1, callback);
     }
@@ -148,6 +221,10 @@ public final class PluginsController implements PluginsHooks {
     private void shutdownEngineAt(List<PluginsEngine> engines, int index, Runnable callback) {
         if (index < 0) {
             shutdown();
+            synchronized (this) {
+                engineInitializationErrors.clear();
+                attemptedEngines.clear();
+            }
             runCallback(callback);
             return;
         }
