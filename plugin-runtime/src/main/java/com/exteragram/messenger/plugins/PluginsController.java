@@ -282,7 +282,16 @@ public final class PluginsController implements PluginsHooks {
     }
 
     public void clearPluginSettingsPreferences(String pluginId, boolean clearEnabledState) {
-        if (pluginId == null || preferences == null) return;
+        if (pluginId == null) return;
+        PluginsEngine engine = getPluginEngine(pluginId);
+        if (engine != null) {
+            try { engine.clearPluginSettings(pluginId); } catch (Throwable ignored) { }
+        } else {
+            for (PluginsEngine candidate : ENGINES.values()) {
+                try { candidate.clearPluginSettings(pluginId); } catch (Throwable ignored) { }
+            }
+        }
+        if (preferences == null) return;
         SharedPreferences.Editor editor = preferences.edit();
         String prefix = pluginId + ":";
         for (String key : preferences.getAll().keySet()) if (key.startsWith(prefix)) editor.remove(key);
@@ -343,10 +352,15 @@ public final class PluginsController implements PluginsHooks {
     public void cleanupPlugin(String pluginId) {
         if (pluginId == null || pluginId.isEmpty()) return;
         activePlugins.remove(pluginId);
-        removeHooksByPluginId(pluginId);
-        settings.remove(pluginId);
-        settingValues.remove(pluginId);
-        menuItems.remove(pluginId);
+        try {
+            removeHooksByPluginId(pluginId);
+        } finally {
+            try {
+                invalidatePluginSettings(pluginId);
+            } finally {
+                menuItems.remove(pluginId);
+            }
+        }
     }
 
     public void removeHooksByPluginId(String pluginId) {
@@ -358,30 +372,86 @@ public final class PluginsController implements PluginsHooks {
         }
     }
 
+    /** Build the Java settings view from the active owning engine. */
     public void loadPluginSettings(String pluginId) {
-        if (pluginId != null && !pluginId.isEmpty()) {
-            settings.computeIfAbsent(pluginId, ignored -> new CopyOnWriteArrayList<>());
-            settingValues.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
-        }
+        if (pluginId == null || pluginId.isEmpty()) return;
+        runOnPluginsQueue(() -> {
+            try {
+                if (!isPluginActive(pluginId)) {
+                    invalidatePluginSettings(pluginId);
+                    return;
+                }
+                PluginsEngine engine = getPluginEngine(pluginId);
+                if (engine == null) {
+                    invalidatePluginSettings(pluginId);
+                    return;
+                }
+                List<SettingItem> loaded = engine.loadPluginSettings(pluginId);
+                if (loaded == null) {
+                    invalidatePluginSettings(pluginId);
+                    return;
+                }
+                invalidatePluginSettings(pluginId);
+                settings.put(pluginId, new CopyOnWriteArrayList<>(loaded));
+                notifyPluginsChanged();
+            } catch (Throwable error) {
+                invalidatePluginSettings(pluginId);
+            }
+        });
+    }
+
+    public boolean hasPluginSettings(String pluginId) {
+        return pluginId != null && !pluginId.isEmpty() && settings.containsKey(pluginId);
     }
 
     public Object getPluginSetting(String pluginId, String key, Object defaultValue) {
+        if (pluginId == null || key == null) return defaultValue;
+        PluginsEngine engine = getPluginEngine(pluginId);
+        if (engine != null) {
+            try { return engine.getPluginSetting(pluginId, key, defaultValue); }
+            catch (Throwable ignored) { }
+        }
         Map<String, Object> values = settingValues.get(pluginId);
         return values == null ? defaultValue : values.getOrDefault(key, defaultValue);
     }
 
     public void setPluginSetting(String pluginId, String key, Object value) {
-        if (pluginId == null || key == null) return;
-        ConcurrentHashMap<String, Object> values =
-                settingValues.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
-        if (value == null) values.remove(key); else values.put(key, value);
+        if (pluginId == null || key == null || !isPluginActive(pluginId)) return;
+        PluginsEngine engine = getPluginEngine(pluginId);
+        if (engine == null) return;
+        try {
+            engine.setPluginSetting(pluginId, key, value);
+            ConcurrentHashMap<String, Object> values =
+                    settingValues.computeIfAbsent(pluginId, ignored -> new ConcurrentHashMap<>());
+            if (value == null) values.remove(key); else values.put(key, value);
+        } catch (Throwable ignored) { }
+    }
+
+    public Map<String, ?> getPluginSettingsPreferences(String pluginId) {
+        if (pluginId == null || pluginId.isEmpty()) return null;
+        PluginsEngine engine = getPluginEngine(pluginId);
+        if (engine == null) return null;
+        try { return engine.getAllPluginSettings(pluginId); }
+        catch (Throwable ignored) { return null; }
+    }
+
+    public boolean hasPluginSettingsPreferences(String pluginId) {
+        Map<String, ?> values = getPluginSettingsPreferences(pluginId);
+        return values != null && !values.isEmpty();
     }
 
     public void clearPluginSettings(String pluginId) {
-        if (pluginId != null) {
-            invalidatePluginSettings(pluginId);
-            settingValues.remove(pluginId);
+        if (pluginId == null || pluginId.isEmpty()) return;
+        PluginsEngine engine = getPluginEngine(pluginId);
+        if (engine != null) {
+            try { engine.clearPluginSettings(pluginId); } catch (Throwable ignored) { }
+        } else {
+            for (PluginsEngine candidate : ENGINES.values()) {
+                try { candidate.clearPluginSettings(pluginId); } catch (Throwable ignored) { }
+            }
         }
+        invalidatePluginSettings(pluginId);
+        settingValues.remove(pluginId);
     }
 
     public String addMenuItem(String pluginId, Map<?, ?> item) {
