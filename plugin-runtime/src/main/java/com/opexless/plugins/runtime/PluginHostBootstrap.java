@@ -29,7 +29,7 @@ public interface PluginHostBootstrap {
     Map<String, Object> legacyPreferences();
 
     /** Called only after the SDK bootstrap and BasePlugin import both succeed. */
-    default void onSdkReady(Python python, File pluginsDirectory) throws Exception {}
+    void onSdkReady(Python python, File pluginsDirectory) throws Exception;
 
     /** Remove host registrations owned by the plugin runtime. Must be idempotent. */
     void shutdown();
