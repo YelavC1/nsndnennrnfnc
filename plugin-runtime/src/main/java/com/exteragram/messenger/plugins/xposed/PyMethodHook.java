@@ -58,7 +58,7 @@ public final class PyMethodHook extends XC_MethodHook implements AutoCloseable {
     public ArrayList<HookFilter> getBeforeHookedFilters() { return beforeFilters; }
     public ArrayList<HookFilter> getAfterHookedFilters() { return afterFilters; }
 
-    @Override protected void beforeHookedMethod(MethodHookParam param) {
+    @Override public void beforeHookedMethod(MethodHookParam param) {
         if (disabled || closed || beforeHook == null || !PluginsController.getInstance().isPluginActive(pluginId)) return;
         try {
             if (executeFilters(beforeFilters, param, true)) beforeHook.call(param);
@@ -67,7 +67,7 @@ public final class PyMethodHook extends XC_MethodHook implements AutoCloseable {
         }
     }
 
-    @Override protected void afterHookedMethod(MethodHookParam param) {
+    @Override public void afterHookedMethod(MethodHookParam param) {
         if (disabled || closed || afterHook == null || !PluginsController.getInstance().isPluginActive(pluginId)) return;
         try {
             if (executeFilters(afterFilters, param, false)) afterHook.call(param);
