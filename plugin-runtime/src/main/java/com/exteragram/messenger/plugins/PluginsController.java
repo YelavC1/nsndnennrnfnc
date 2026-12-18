@@ -511,26 +511,109 @@ public final class PluginsController implements PluginsHooks {
         if (records.isEmpty()) hooks.remove(pluginId, records);
     }
 
+    private List<String> getInterestedPluginIds(String eventName) {
+        if (eventName == null || eventName.isEmpty()) return Collections.emptyList();
+        Map<String, Integer> maxPriority = new java.util.HashMap<>();
+        for (Map.Entry<String, CopyOnWriteArrayList<HookRecord>> entry : hooks.entrySet()) {
+            String pluginId = entry.getKey();
+            if (!isPluginActive(pluginId)) continue;
+            for (HookRecord record : entry.getValue()) {
+                if (record instanceof EventRecord && record.matches(eventName)) {
+                    EventRecord event = (EventRecord) record;
+                    maxPriority.merge(pluginId, event.priority, Math::max);
+                }
+            }
+        }
+        if (maxPriority.isEmpty()) return Collections.emptyList();
+
+        List<Map.Entry<String, Integer>> ordered = new ArrayList<>(maxPriority.entrySet());
+        ordered.sort((left, right) -> {
+            int priority = Integer.compare(right.getValue(), left.getValue());
+            return priority != 0 ? priority : left.getKey().compareTo(right.getKey());
+        });
+        List<String> result = new ArrayList<>(ordered.size());
+        for (Map.Entry<String, Integer> entry : ordered) result.add(entry.getKey());
+        return result;
+    }
+
+    private <T> T executeGenericHook(String hookName, T initialObject, EngineHookCaller<T> caller) {
+        if (stopping.get() || !isPluginEngineAvailable()) return initialObject;
+        T modifiedObject = initialObject;
+        for (String pluginId : getInterestedPluginIds(hookName)) {
+            if (!isPluginActive(pluginId)) continue;
+            PluginsEngine engine = getPluginEngine(pluginId);
+            if (engine == null) continue;
+
+            watchdog.onPluginExecutionStarted(pluginId);
+            try {
+                HookResult<T> result = caller.call(engine, modifiedObject, pluginId);
+                if (result == null) continue;
+                modifiedObject = result.result;
+                if (result.cancel) return null;
+                if (result.isFinal) return modifiedObject;
+            } catch (Throwable error) {
+                Plugin plugin = plugins.get(pluginId);
+                if (plugin != null) {
+                    plugin.setError(error);
+                    setPluginActive(pluginId, false);
+                    cleanupPlugin(pluginId);
+                    notifyPluginsChanged();
+                }
+            } finally {
+                watchdog.onPluginExecutionFinished(pluginId);
+            }
+        }
+        return modifiedObject;
+    }
+
     @Override public TLObject executePreRequestHook(String requestName, int account, TLObject request) {
-        return request;
+        return executeGenericHook(requestName, request,
+                (engine, value, pluginId) ->
+                        engine.executePreRequestHook(requestName, account, value, pluginId));
     }
 
     @Override public PostRequestResult executePostRequestHook(
             String requestName, int account, TLObject response, TLRPC.TL_error error) {
-        return new PostRequestResult(response, error);
+        PostRequestResult original = new PostRequestResult(response, error);
+        PostRequestResult result = executeGenericHook(requestName, original,
+                (engine, value, pluginId) -> engine.executePostRequestHook(
+                        requestName, account, value == null ? null : value.response,
+                        value == null ? null : value.error, pluginId));
+        return result == null ? original : result;
     }
 
     @Override public TLRPC.Update executeUpdateHook(String updateName, int account, TLRPC.Update update) {
-        return update;
+        return executeGenericHook(updateName, update,
+                (engine, value, pluginId) -> engine.executeUpdateHook(updateName, account, value, pluginId));
     }
 
     @Override public TLRPC.Updates executeUpdatesHook(String containerName, int account, TLRPC.Updates updates) {
-        return updates;
+        return executeGenericHook(containerName, updates,
+                (engine, value, pluginId) -> engine.executeUpdatesHook(containerName, account, value, pluginId));
     }
 
     @Override public SendMessagesHelper.SendMessageParams executeSendMessageHook(
             int account, SendMessagesHelper.SendMessageParams params) {
-        return params;
+        return executeGenericHook(PluginsConstants.SEND_MESSAGE_HOOK, params,
+                (engine, value, pluginId) -> engine.executeSendMessageHook(account, value, pluginId));
+    }
+
+    /** Dispatch a lifecycle event once to each available engine. */
+    public void executeOnAppEvent(String eventType) {
+        if (eventType == null || eventType.isEmpty() || stopping.get()) return;
+        Set<PluginsEngine> dispatched = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (PluginsEngine engine : ENGINES.values()) {
+            if (engine == null || !dispatched.add(engine)) continue;
+            try {
+                if (engine.isEngineAvailable()) engine.executeOnAppEvent(eventType);
+            } catch (Throwable ignored) {
+                // App lifecycle delivery must not take down the host process.
+            }
+        }
+    }
+
+    private interface EngineHookCaller<T> {
+        HookResult<T> call(PluginsEngine engine, T currentValue, String pluginId);
     }
 
     public static final class HookResult<T> {
