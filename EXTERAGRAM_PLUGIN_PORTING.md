@@ -319,3 +319,20 @@ The current probe validates steps 1–3 partially and verifies that the SDK arch
 ### 9.5. Scope boundary
 
 The Java files currently under `plugin-runtime-spike/app/src/main/java/com/exteragram/...` are test-only class-presence stubs. They are used solely to smoke-test Python SDK imports and are not the Opexless host implementation. Do not copy these stubs into the production APK or describe them as the completed compatibility layer. The production implementation must be ported against Opexless's exact Telegram classes, method descriptors and UI.
+
+
+## 10. Stage 2 CI result — SDK package validation (2026-12-18)
+
+GitHub Actions run **50218886130** completed successfully. Artifact **17192156971** contains the SDK archives, SHA-256 manifest and test logs:
+https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50218886130/artifacts/17192156971
+
+Verified by that run:
+- 15 upstream pure unit tests passed (peer credential policy, Elyx wheel management and metadata parser).
+- Three `ServerTest` socket lifecycle tests are deliberately excluded from the Linux host run and remain assigned to the Android/ADB probe.
+- Python 3.11 build produced stable and beta SDK archives.
+- All four ABI-labelled archives for a given channel are byte-identical.
+- Stable archive: **333,180 bytes**, SHA-256 `9c84c2eb2c4246922bd9ad64e847445ece62ac27e52cedebb8a97f91b8028f71`.
+- Beta archive: **333,181 bytes**, SHA-256 `de6d6312026a38c968ae7775bb50f06fd0f6f02399dec5aabaab4101a2fc9952`.
+- Every archive passed ZIP integrity checks and includes `base_plugin.pyc`, `extera_utils/metadata_parser.pyc`, `elyxcore/_plugin.pyc`, `elyxcore/_plugin_engine.pyc` and the embedded `v.txt` channel marker.
+
+The separate Android probe run **50218772210** has completed host SDK packaging and Gradle dependency resolution/build, and reached the emulator install/launch step. That emulator step has not yet returned a verified result. The current probe imports the upstream `base_plugin.BasePlugin` module using test-only host API stubs; even a successful import will validate Python/SDK class loading only, not the production Opexless host API or method-hook behavior.
