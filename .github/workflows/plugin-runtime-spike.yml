@@ -37,6 +37,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install host-side SDK test dependencies
+        run: python3 -m pip install --disable-pip-version-check PyYAML packaging
+
       - name: Test pinned ExteraGram Python SDK and build Python 3.11 archives
         shell: bash
         run: |
