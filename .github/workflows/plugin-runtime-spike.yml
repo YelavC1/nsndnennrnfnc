@@ -137,6 +137,12 @@ jobs:
           set -euo pipefail
           printf 'y\n%.0s' {1..100} | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;29.0.14206865" "cmake;3.31.0"
+          # LSPlant's C++20 configure needs Ninja >= 1.11; the runner image ships 1.10.2.
+          python3 -m pip install --disable-pip-version-check --upgrade "ninja>=1.11"
+          NINJA_BIN_DIR="$(python3 -c 'import ninja; print(ninja.BIN_DIR)')"
+          echo "$NINJA_BIN_DIR" >> "$GITHUB_PATH"
+          export PATH="$NINJA_BIN_DIR:$PATH"
+          ninja --version
           python3 --version
           java -version
           gradle --version
