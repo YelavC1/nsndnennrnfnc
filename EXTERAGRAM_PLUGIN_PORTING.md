@@ -362,3 +362,23 @@ A Git-tree comparison against the exact upstream commit was also performed:
 - All 42 SDK source files match their upstream Git blob SHA exactly; the additional local file is the Opexless validation note.
 - All 43 imported Android host source files match upstream Git blob SHA exactly; the two additional files are local README/provenance notes.
 - No imported source file was altered during snapshotting.
+
+
+## 12. Stage 2 controller/API map (2026-12-18)
+
+The pinned upstream `PluginsController.kt` exposes the plugin host API that the Python SDK calls. The following method groups must remain behaviorally compatible in the Opexless adapter:
+
+| API group | Upstream controller surface | Opexless adaptation |
+|---|---|---|
+| Engine lifecycle | `getPluginEngine`, `init`, `shutdown`, `restart`, `runOnPluginsQueue` | Own a serial queue and engine state; integrate with Opexless application lifecycle |
+| Plugin registry | `plugins`, `getPluginPath`, `setPluginEnabled`, `deletePlugin`, `loadPluginFromFile` | Store installed plugin files/state under app-private storage; no external catalog |
+| Settings | `loadPluginSettings`, `getPluginSetting`, `setPluginSetting`, `clearPluginSettings`, `getAllPluginSettings` | Per-plugin persistent namespace; keep SDK setting schema and on-change callbacks |
+| Event hooks | `addEventHook`, `removeEventHook`, `removeHooksByPluginId`, `executeOnAppEvent` | Retain subscription ownership by plugin ID and clear on disable/unload |
+| Xposed/method hooks | `addXposedHook(s)`, `removeXposedHook`, `hasXposedHook`, `addPartialHook`, `removePartialHook` | Delegate to exteraHook/LSPlant; do not treat UI events as a substitute |
+| Telegram pipeline | `executePreRequestHook`, `executePostRequestHook`, `executeUpdateHook`, `executeUpdatesHook`, `executeSendMessageHook` | Adapt to the exact Opexless Smali methods and preserve callback/null semantics |
+| Menu integration | `addMenuItem`, `removeMenuItem`, `removeMenuItemsByPluginId`, `getMenuItemsForLocation` | Map menu locations/actions to the existing Opexless Telegram UI |
+| Pinning/UI state | `isPluginPinned`, `setPluginPinned`, `notifyPluginsChanged` | Back the installed-plugin list, pin state and live refresh |
+
+The upstream nested `PluginsEngine` interface is also the boundary used by the controller. It provides file recognition/metadata parsing, engine availability/init/shutdown, enable/delete/path lookup, share/open, settings operations, app events, Telegram request/update/send hooks, install confirmation, plugin loading from a file and settings navigation.
+
+The production adapter must preserve the plugin-visible JVM method names and argument/result types wherever SDK code invokes these methods. It may translate implementation details behind those methods to Opexless-specific storage, preferences, fragments and Telegram classes. Replacing these APIs with a differently named internal facade without an ABI-compatible bridge would break existing plugins.
