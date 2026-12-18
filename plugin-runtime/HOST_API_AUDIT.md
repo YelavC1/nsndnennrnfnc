@@ -187,3 +187,30 @@ The first pass through the actual method bodies identified logical hook boundari
 - **Send message:** `SendMessagesHelper.smali`, `sendMessage(SendMessageParams)`, begins at line 89400. The parameter is copied into local `v0` at line 89405 and its first field is read at line 89408. The send hook belongs between those instructions. A replacement must update both the parameter register/local used by the remainder of the method; a null result must return before any message side effects.
 
 The four anchors above are now grounded in the original Smali. The post-request helper and the storage/stage queues are especially sensitive: do not implement them as generic callbacks on the Python thread.
+
+
+## 11. BuildVars compatibility patch — assembled and round-trip verified
+
+The idempotent patch helper is now in `tools/patch_plugin_sdk_buildvars.py`. It changes only an Apktool-decoded working tree and requires the caller to supply the versionCode verified from the APK. It adds `BUILD_VERSION:I` to the existing class and initializes it to the supplied value while preserving `BUILD_VERSION_STRING`.
+
+GitHub Actions run [50291956037](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50291956037) completed successfully:
+
+- Verified the immutable original APK SHA-256 before decoding.
+- Decoded with pinned Apktool 3.0.3.
+- Applied the patch and ran it a second time to verify idempotency.
+- Rebuilt the isolated unsigned APK.
+- Decoded the rebuilt APK again and verified the new field and initializer survived the DEX round-trip.
+- Confirmed the version name remained `13.4.6-beta11` and all five original DEX files remained present.
+
+Validation artifact: [17224576188](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50291956037/artifacts/17224576188).
+
+This is a test-only rebuilt APK. The production APK, original release artifact and `main` branch were not modified.
+
+## 12. First production compatibility primitives
+
+Two real plugin-facing classes have now been added under `plugin-runtime/src/main/java/com/exteragram/messenger/`:
+
+- `ExteraConfig` exposes the plugin flags read by the pinned SDK and persists them in an Opexless-owned SharedPreferences namespace. It does not import ExteraGram's app-wide preferences or unrelated configuration code.
+- `utils/AppUtils` implements the upstream logging overloads. It forwards to the existing Telegram `FileLog` through reflection when present and falls back to Android Log in the standalone probe.
+
+The disposable probe's former `AppUtils` stub was removed. The probe now initializes the real `ExteraConfig`, toggles the dev-mode preference through its setter, reads the static flags from Python, and calls the real `AppUtils.log` adapter. This verifies the actual Opexless compatibility classes rather than same-named test stubs. The updated emulator run is pending; do not treat these two primitives as a completed Host API or SDK startup.
