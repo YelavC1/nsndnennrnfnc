@@ -33,7 +33,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install host-side test dependencies
-        run: python3 -m pip install --disable-pip-version-check PyYAML packaging
+        run: python3 -m pip install --disable-pip-version-check PyYAML packaging requests pillow beautifulsoup4 lxml debugpy
 
       - name: Run upstream SDK unit tests
         shell: bash
