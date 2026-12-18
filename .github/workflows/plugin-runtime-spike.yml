@@ -13,13 +13,13 @@ permissions:
 
 concurrency:
   group: opexless-plugin-runtime-spike
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   runtime-probe:
     name: Build and emulator-test Python and hook dependencies
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -47,7 +47,34 @@ jobs:
           SDK_ROOT="$GITHUB_WORKSPACE/third_party/exteragram/plugins-pysdk"
           OUT="$GITHUB_WORKSPACE/plugin-runtime-spike/sdk-output"
           cd "$SDK_ROOT"
-          PYTHONPATH="$SDK_ROOT/src:$SDK_ROOT/tests" python3 -m unittest discover -s tests -v
+          cat > "$GITHUB_WORKSPACE/run_sdk_tests.py" <<'PY'
+          import sys
+          import unittest
+          from pathlib import Path
+          tests = Path(sys.argv[1])
+          sys.path.insert(0, str(tests))
+          import test_dev_server
+          import test_elyx_wheels
+          import test_metadata_parser
+
+          loader = unittest.TestLoader()
+          suite = unittest.TestSuite()
+          for module in (test_dev_server, test_elyx_wheels, test_metadata_parser):
+              suite.addTests(loader.loadTestsFromModule(module))
+          filtered = unittest.TestSuite()
+          def collect(current):
+              for item in current:
+                  if isinstance(item, unittest.TestSuite):
+                      collect(item)
+                  elif "ServerTest" not in item.id():
+                      filtered.addTest(item)
+          collect(suite)
+          print("Skipped Android/ADB server integration tests; emulator probe exercises runtime.")
+          result = unittest.TextTestRunner(verbosity=2).run(filtered)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY
+          PYTHONPATH="$SDK_ROOT/src:$SDK_ROOT/tests" \
+            python3 "$GITHUB_WORKSPACE/run_sdk_tests.py" "$SDK_ROOT/tests"
           python3 tools/build_sdk.py \
             --out "$OUT" \
             --channel stable \
