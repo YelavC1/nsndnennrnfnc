@@ -1,0 +1,145 @@
+name: Validate SDK BuildVars compatibility patch
+
+on:
+  push:
+    branches:
+      - "stage2/**"
+    paths:
+      - ".github/workflows/plugin-host-patch-check.yml"
+      - "tools/patch_plugin_sdk_buildvars.py"
+      - "plugin-runtime/HOST_API_AUDIT.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-host-patch-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  buildvars-smali-roundtrip:
+    name: Patch, assemble and decode BuildVars compatibility field
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: "opexgram-apk"
+      EXPECTED_SHA256: "41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451"
+      VERSION_CODE: "74219"
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          mkdir -p input output
+
+      - name: Download and verify immutable original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_json="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets)"
+          mapfile -t apk_assets < <(printf '%s' "$release_json" | jq -r '.assets[]? | select(.name | ascii_downcase | endswith(".apk")) | .name')
+          if [[ "${#apk_assets[@]}" -ne 1 ]]; then
+            printf 'Expected exactly one APK asset, found %s: %s\n' "${#apk_assets[@]}" "${apk_assets[*]:-none}"
+            exit 1
+          fi
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "${apk_assets[0]}" --dir input
+          cp "input/${apk_assets[0]}" input/original.apk
+          printf '%s  %s\n' "$EXPECTED_SHA256" input/original.apk | sha256sum --check -
+          sha256sum input/original.apk | tee output/original-sha256.txt
+
+      - name: Install pinned Apktool 3.0.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --connect-timeout 20 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar" \
+            -o "$RUNNER_TEMP/apktool_3.0.3.jar"
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool_3.0.3.jar" | sha256sum --check -
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" --version | tee output/apktool-version.txt
+
+      - name: Decode immutable source APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f input/original.apk -o work/decoded 2>&1 | tee output/decode.log
+
+      - name: Apply idempotent SDK BuildVars compatibility patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/patch_plugin_sdk_buildvars.py \
+            --smali-root work/decoded \
+            --version-code "$VERSION_CODE" | tee output/patch-report.json
+          python3 tools/patch_plugin_sdk_buildvars.py \
+            --smali-root work/decoded \
+            --version-code "$VERSION_CODE" | tee output/idempotency-report.json
+
+      - name: Rebuild isolated test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b work/decoded -o output/opexless-buildvars-probe-unsigned.apk 2>&1 | tee output/rebuild.log
+          test -s output/opexless-buildvars-probe-unsigned.apk
+
+      - name: Decode rebuilt APK and verify DEX round-trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f output/opexless-buildvars-probe-unsigned.apk -o work/roundtrip 2>&1 | tee output/roundtrip-decode.log
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess, zipfile
+          root = pathlib.Path("work/roundtrip")
+          files = list(root.rglob("BuildVars.smali"))
+          files = [p for p in files if "Lorg/telegram/messenger/BuildVars;" in p.read_text(errors="replace").splitlines()[0:8].__str__()]
+          if len(files) != 1:
+              raise SystemExit(f"Expected one BuildVars class after DEX round-trip, got {len(files)}")
+          text = files[0].read_text(encoding="utf-8")
+          required = [
+              ".field public static BUILD_VERSION:I",
+              "const v4, 0x121eb",
+              "sput v4, Lorg/telegram/messenger/BuildVars;->BUILD_VERSION:I",
+              'const-string v0, "13.4.6-beta11"',
+              "sput-object v0, Lorg/telegram/messenger/BuildVars;->BUILD_VERSION_STRING:Ljava/lang/String;",
+          ]
+          missing = [item for item in required if item not in text]
+          if missing:
+              raise SystemExit("Missing after round-trip: " + repr(missing))
+          with zipfile.ZipFile("output/opexless-buildvars-probe-unsigned.apk") as apk:
+              dex = sorted(n for n in apk.namelist() if re.fullmatch(r"classes(\d*)\.dex", n))
+          if len(dex) != 5:
+              raise SystemExit(f"Expected five DEX files after rebuild, got {dex}")
+          report = {
+              "result": "PASS",
+              "version_code": 74219,
+              "version_name_preserved": "13.4.6-beta11",
+              "field": "org.telegram.messenger.BuildVars.BUILD_VERSION:I",
+              "dex_files": dex,
+              "test_apk_is_unsigned": True,
+          }
+          pathlib.Path("output/roundtrip-validation.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload isolated patch-validation artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opexless-buildvars-patch-validation
+          path: output/
+          if-no-files-found: warn
+          retention-days: 7
