@@ -46,9 +46,9 @@ The build checks the package ID, application label, version metadata, five DEX f
 
 ## Plugin system
 
-The porting target is the ExteraGram plugin architecture, adapted to Opexless: Python .plugin and Elyx .elyx engines, Java method/event hooks, per-plugin settings and lifecycle, crash recovery, install analysis, and a manager for installed plugins. A public plugin catalog/repository browser is intentionally out of scope. The existing WidgetSandbox remains a separate isolated widget runtime.
+The porting target is the ExteraGram plugin architecture, adapted to Opexless: Python .plugin and Elyx .elyx engines, Java method/event hooks, per-plugin settings and lifecycle, crash recovery, install analysis, and a manager for installed plugins. The main screen is the manager for already installed plugins; a public catalog/repository browser is intentionally out of scope. The existing WidgetSandbox remains a separate isolated widget runtime.
 
-Pinned reference snapshots are stored under [third_party/exteragram/plugins-pysdk](third_party/exteragram/plugins-pysdk) (Python SDK) and [third_party/exteragram/android-plugin-host](third_party/exteragram/android-plugin-host) (Android host implementation). Both are unmodified references from one upstream revision; they are not yet integrated into the Opexless APK. See [EXTERAGRAM_PLUGIN_PORTING.md](EXTERAGRAM_PLUGIN_PORTING.md) for the porting map and current validation status.
+Pinned reference snapshots are stored under [third_party/exteragram/plugins-pysdk](third_party/exteragram/plugins-pysdk) (Python SDK) and [third_party/exteragram/android-plugin-host](third_party/exteragram/android-plugin-host) (Android host implementation). Both are unmodified references from one upstream revision. The first Opexless runtime source skeleton is under [plugin-runtime](plugin-runtime/README.md); it is compiled by the disposable dependency probe, but is not yet merged into the primary APK. See [EXTERAGRAM_PLUGIN_PORTING.md](EXTERAGRAM_PLUGIN_PORTING.md) for the compatibility map, validation evidence and remaining host work.
 
 ## Reconstruction notes
 
