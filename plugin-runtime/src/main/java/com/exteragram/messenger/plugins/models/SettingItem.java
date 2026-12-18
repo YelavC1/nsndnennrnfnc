@@ -16,11 +16,14 @@ public abstract class SettingItem {
         this.onLongClickCallback = onLongClickCallback;
         this.linkAlias = linkAlias;
     }
-    public void cleanup() {
-        PyObject callback = onLongClickCallback;
-        onLongClickCallback = null;
+    protected void closeCallback(PyObject callback) {
         if (callback != null) {
             try { callback.close(); } catch (Throwable ignored) { }
         }
+    }
+    public void cleanup() {
+        PyObject callback = onLongClickCallback;
+        onLongClickCallback = null;
+        closeCallback(callback);
     }
 }
