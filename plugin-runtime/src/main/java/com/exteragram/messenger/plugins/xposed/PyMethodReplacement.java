@@ -45,12 +45,17 @@ public final class PyMethodReplacement extends XC_MethodReplacement implements A
         if (replaceHook == null) throw new IllegalArgumentException("replace_hooked_method callback is null");
     }
 
-    @Override public Object replaceHookedMethod(MethodHookParam param) throws Throwable {
+    @Override public Object replaceHookedMethod(MethodHookParam param) {
         if (disabled || closed || !PluginsController.getInstance().isPluginActive(pluginId)) {
             try {
                 return XposedBridge.invokeOriginalMethod(param.method, param.thisObject, param.args);
             } catch (InvocationTargetException error) {
-                throw error.getTargetException() == null ? error : error.getTargetException();
+                Throwable cause = error.getTargetException();
+                if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+                if (cause instanceof Error) throw (Error) cause;
+                throw new RuntimeException(cause == null ? error : cause);
+            } catch (IllegalAccessException error) {
+                throw new IllegalStateException("Unable to invoke original hooked method", error);
             }
         }
 
