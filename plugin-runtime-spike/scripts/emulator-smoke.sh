@@ -15,11 +15,12 @@ adb logcat -c
 
 {
   printf 'device_abis=%s\n' "$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+  printf 'native_bridge=%s\n' "$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
   printf 'android_api=%s\n' "$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
   printf 'apk_bytes=%s\n' "$(stat -c '%s' "$APK")"
 } | tee "$LOG_DIR/emulator-device-info.txt"
 
-if ! adb install --abi x86_64 -r "$APK" 2>&1 | tee "$LOG_DIR/install.log"; then
+if ! adb install -r "$APK" 2>&1 | tee "$LOG_DIR/install.log"; then
   adb logcat -d -b all > "$LOG_DIR/install-failure-logcat.txt" || true
   exit 1
 fi
