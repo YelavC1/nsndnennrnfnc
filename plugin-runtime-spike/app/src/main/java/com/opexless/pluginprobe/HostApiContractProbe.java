@@ -11,6 +11,7 @@ import java.lang.reflect.Proxy;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Runtime check for the ExteraGram-facing JVM contract and controller lifecycle. */
 public final class HostApiContractProbe {
@@ -51,12 +52,40 @@ public final class HostApiContractProbe {
         controller.resetForStartup();
         AtomicInteger initCalls = new AtomicInteger();
         AtomicInteger stopCalls = new AtomicInteger();
+        AtomicInteger lateInitCalls = new AtomicInteger();
+        AtomicInteger lateStopCalls = new AtomicInteger();
+        AtomicReference<PluginsController.PluginsEngine> lateEngine = new AtomicReference<>();
         Object proxy = Proxy.newProxyInstance(
                 engineType.getClassLoader(),
                 new Class<?>[] { engineType },
                 (instance, method, args) -> {
                     if ("init".equals(method.getName())) {
                         initCalls.incrementAndGet();
+                        if (lateEngine.get() == null) {
+                            Object lateProxy = Proxy.newProxyInstance(
+                                    engineType.getClassLoader(),
+                                    new Class<?>[] { engineType },
+                                    (lateInstance, lateMethod, lateArgs) -> {
+                                        if ("init".equals(lateMethod.getName())) {
+                                            lateInitCalls.incrementAndGet();
+                                            ((Runnable) lateArgs[0]).run();
+                                        } else if ("shutdown".equals(lateMethod.getName())) {
+                                            lateStopCalls.incrementAndGet();
+                                            ((Runnable) lateArgs[0]).run();
+                                        } else if (lateMethod.getReturnType() == boolean.class) {
+                                            return false;
+                                        } else if (lateMethod.getReturnType() == int.class) {
+                                            return 0;
+                                        }
+                                        return null;
+                                    }
+                            );
+                            PluginsController.PluginsEngine late =
+                                    (PluginsController.PluginsEngine) lateProxy;
+                            lateEngine.set(late);
+                            // Elyx is registered by the Python SDK while its engine starts.
+                            PluginsController.registerEngine("probe.late", late);
+                        }
                         ((Runnable) args[0]).run();
                     } else if ("shutdown".equals(method.getName())) {
                         stopCalls.incrementAndGet();
@@ -73,8 +102,12 @@ public final class HostApiContractProbe {
         PluginsController.registerEngine("probe.lifecycle", probe);
         CountDownLatch initialized = new CountDownLatch(1);
         controller.init(initialized::countDown);
-        if (!initialized.await(5, TimeUnit.SECONDS) || !controller.isInitialized() || initCalls.get() != 1) {
-            throw new AssertionError("Engine registry init lifecycle did not complete exactly once");
+        if (!initialized.await(5, TimeUnit.SECONDS) || !controller.isInitialized()
+                || initCalls.get() != 1 || lateInitCalls.get() != 1) {
+            throw new AssertionError("Engine registry did not initialize a late-registered engine");
+        }
+        if (!controller.getEngineInitializationErrors().isEmpty()) {
+            throw new AssertionError("Engine registry reported unexpected initialization errors");
         }
         TLObject original = new TLObject();
         if (controller.executePreRequestHook("probe", 0, original) != original) {
@@ -82,10 +115,12 @@ public final class HostApiContractProbe {
         }
         CountDownLatch stopped = new CountDownLatch(1);
         controller.shutdown(stopped::countDown);
-        if (!stopped.await(5, TimeUnit.SECONDS) || controller.isInitialized() || stopCalls.get() != 1) {
-            throw new AssertionError("Engine registry shutdown lifecycle did not complete exactly once");
+        if (!stopped.await(5, TimeUnit.SECONDS) || controller.isInitialized()
+                || stopCalls.get() != 1 || lateStopCalls.get() != 1) {
+            throw new AssertionError("Engine registry did not shut down every registered engine");
         }
         PluginsController.unregisterEngine("probe.lifecycle", probe);
+        PluginsController.unregisterEngine("probe.late", lateEngine.get());
         controller.resetForStartup();
 
         Plugin watchedPlugin = new Plugin("probe.watchdog", "Probe watchdog");
