@@ -214,7 +214,17 @@ public final class PluginsController implements PluginsHooks {
             stopping.set(true);
             attemptedEngines.clear();
         }
-        final List<PluginsEngine> engines = new ArrayList<>(ENGINES.values());
+        final List<Map.Entry<String, PluginsEngine>> ordered = new ArrayList<>(ENGINES.entrySet());
+        // Python owns the interpreter and calls SDK __stop__(); shut child engines
+        // down first, then Python last (shutdownEngineAt traverses this list backwards).
+        ordered.sort((left, right) -> {
+            boolean leftPython = "python".equals(left.getKey());
+            boolean rightPython = "python".equals(right.getKey());
+            if (leftPython != rightPython) return leftPython ? -1 : 1;
+            return left.getKey().compareTo(right.getKey());
+        });
+        final List<PluginsEngine> engines = new ArrayList<>(ordered.size());
+        for (Map.Entry<String, PluginsEngine> entry : ordered) engines.add(entry.getValue());
         shutdownEngineAt(engines, engines.size() - 1, callback);
     }
 
