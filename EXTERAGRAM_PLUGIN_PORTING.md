@@ -382,3 +382,22 @@ The pinned upstream `PluginsController.kt` exposes the plugin host API that the 
 The upstream nested `PluginsEngine` interface is also the boundary used by the controller. It provides file recognition/metadata parsing, engine availability/init/shutdown, enable/delete/path lookup, share/open, settings operations, app events, Telegram request/update/send hooks, install confirmation, plugin loading from a file and settings navigation.
 
 The production adapter must preserve the plugin-visible JVM method names and argument/result types wherever SDK code invokes these methods. It may translate implementation details behind those methods to Opexless-specific storage, preferences, fragments and Telegram classes. Replacing these APIs with a differently named internal facade without an ABI-compatible bridge would break existing plugins.
+
+
+## 13. Python SDK's non-plugin host imports (Stage 2 detail)
+
+Importing `base_plugin.BasePlugin` loads several helper modules immediately. A probe which only finds `BasePlugin` in the archive is insufficient. The pinned SDK imports or references these additional host surfaces:
+
+| SDK module | Host imports | Porting requirement |
+|---|---|---|
+| `android_utils.py` | `org.telegram.messenger.AndroidUtilities`, `com.exteragram.messenger.utils.AppUtils`, `com.exteragram.messenger.plugins.utils.ClassProxy`, Android View / Java reflection | Reuse Telegram Android utility classes where descriptors match; implement the ExteraGram utility bridge in Opexless |
+| `file_utils.py` | `org.telegram.messenger.FileLoader`, `MessageObject`, `AndroidUtilities`; `org.telegram.ui.Cells.ChatMessageCell`; `MediaActionDrawable`; `Theme`, `BaseFragment`; `PluginsController` | Adapt file/share helpers and verify every Telegram type exists in the source DEX |
+| `intents.py` | Android `Intent` / `Uri`; `com.exteragram.messenger.utils.IntentsController` | Add an Opexless Intent bridge while keeping SDK-visible signatures |
+| `log_utils.py` | Android `Log`; Java reflection; `com.exteragram.messenger.ExteraConfig` | Map plugin logging and developer-mode flags to Opexless settings |
+| `extera_utils/classes.py` | `com.exteragram.messenger.plugins.utils.ClassProxy`; `org.telegram.messenger.Utilities`; Chaquopy Python peer internals | Port the Java proxy support and validate its behavior with the exact installed Chaquopy version |
+| `client_utils.py` | Telegram `UserConfig`, `MessagesController`, `MessageObject`, account and network objects | Bind to Opexless multi-account/client objects; do not mock these in production |
+| `elyxcore/_plugin.py` / `_plugin_engine.py` | plugin controller, PipController, settings models, plugin UI delegates, Xposed and MVEL | Port engine contracts and UI delegates; catalog UI remains excluded |
+
+The `org.telegram.*` classes are expected to be reused from the Opexless DEX only after the relevant class names and JVM descriptors have been checked. The `com.exteragram.messenger.*` helpers are not part of Opexless today and require real adapters or implementations.
+
+The current Android probe's `com.exteragram.*` classes are intentionally test-only. They can prove that Chaquopy can import the SDK against a supplied API surface; they do not prove that the production Opexless bridges are complete. Before the main APK can claim ExteraGram plugin compatibility, the next acceptance test must execute a minimal plugin using the production host classes, not the probe stubs.
