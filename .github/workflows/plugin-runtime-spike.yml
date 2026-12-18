@@ -2,10 +2,11 @@ name: Opexless plugin runtime dependency spike
 
 on:
   push:
-    branches: [main]
+    branches: [main, "stage2/**"]
     paths:
       - ".github/workflows/plugin-runtime-spike.yml"
       - "plugin-runtime-spike/**"
+      - "plugin-runtime/**"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.ref }}
 
       - name: Set up Java 17
         uses: actions/setup-java@v6
