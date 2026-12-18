@@ -8,12 +8,18 @@ import android.widget.TextView;
 
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import com.opexless.plugins.runtime.PluginHostBootstrap;
+import com.opexless.plugins.runtime.PluginRuntimeState;
+import com.opexless.plugins.runtime.PythonPluginsEngine;
 import com.opexless.plugins.runtime.SdkArchiveInstaller;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "OPEXLESS_PLUGIN_PROBE";
@@ -55,13 +61,16 @@ public final class MainActivity extends Activity {
             Class.forName("com.android.dx.TypeId");
             Class.forName("org.mvel2.MVEL");
 
+            verifyHostBootstrapGate();
+
             result = "PASS\n" + pythonResult
                     + "\nSDK installer: ABI " + installedSdk.abi
                     + ", version " + installedSdk.version
                     + "\nSDK extraction: production installer passed"
                     + "\nXposed bridge: present"
                     + "\nDexMaker: present"
-                    + "\nMVEL: present";
+                    + "\nMVEL: present"
+                    + "\nHost bootstrap gate: fail-closed passed";
             Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
         } catch (Throwable error) {
             result = "FAIL\n" + error.getClass().getName() + ": " + error.getMessage();
@@ -73,6 +82,51 @@ public final class MainActivity extends Activity {
         view.setTextSize(16);
         view.setPadding(32, 32, 32, 32);
         setContentView(view);
+    }
+
+    private void verifyHostBootstrapGate() {
+        AtomicBoolean cleanedUp = new AtomicBoolean(false);
+        PluginHostBootstrap incompleteHost = new PluginHostBootstrap() {
+            @Override
+            public HostReport prepare(android.content.Context context, File pluginsDirectory) {
+                return new HostReport(
+                        Collections.singletonList("com.exteragram.messenger.plugins.PluginsController"),
+                        Collections.emptyList()
+                );
+            }
+
+            @Override
+            public Map<String, Object> legacyPreferences() {
+                return Collections.emptyMap();
+            }
+
+            @Override
+            public void onSdkReady(Python python, File pluginsDirectory) {
+                throw new AssertionError("onSdkReady must not run for an incomplete host");
+            }
+
+            @Override
+            public void shutdown() {
+                cleanedUp.set(true);
+            }
+        };
+
+        PythonPluginsEngine engine = new PythonPluginsEngine(this, incompleteHost);
+        boolean rejected = false;
+        try {
+            engine.initialize();
+        } catch (IllegalStateException expected) {
+            rejected = true;
+        }
+
+        if (!rejected || engine.getState() != PluginRuntimeState.FAILED || !cleanedUp.get()) {
+            throw new AssertionError("Python engine did not fail closed for an incomplete host");
+        }
+        engine.close();
+        if (engine.getState() != PluginRuntimeState.STOPPED) {
+            throw new AssertionError("Python engine did not complete rollback shutdown");
+        }
+        Log.i(TAG, "HOST_GATE=PASS");
     }
 
     private File copyAsset(String assetName) throws IOException {
