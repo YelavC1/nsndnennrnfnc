@@ -7,6 +7,7 @@ import android.util.Log;
 import android.widget.TextView;
 
 import com.chaquo.python.Python;
+import com.exteragram.messenger.ExteraConfig;
 import com.chaquo.python.android.AndroidPlatform;
 import com.opexless.plugins.runtime.PluginHostBootstrap;
 import com.opexless.plugins.runtime.PluginRuntimeState;
@@ -30,6 +31,7 @@ public final class MainActivity extends Activity {
 
         String result;
         try {
+            ExteraConfig.initialize(getApplicationContext());
             if (!Python.isStarted()) {
                 Python.start(new AndroidPlatform(getApplicationContext()));
             }
