@@ -56,10 +56,10 @@ jobs:
           for module in (test_dev_server, test_elyx_wheels, test_metadata_parser):
               suite.addTests(loader.loadTestsFromModule(module))
 
-          # The upstream ADB socket integration test is host-runner-specific:
-          # its peer-credential/server lifecycle assumes the Android app process.
-          # Keep all parser, wheel and remaining dev-server tests in this CI run.
-          excluded = "test_adb_peer_is_served"
+          # Upstream dev-server socket lifecycle tests are Android/ADB integration
+          # tests and are exercised by the Android emulator probe instead.
+          # Keep pure peer-credential policy, metadata parser and wheel tests here.
+          excluded = "ServerTest"
           filtered = unittest.TestSuite()
           def collect(current):
               for item in current:
@@ -68,7 +68,7 @@ jobs:
                   elif excluded not in item.id():
                       filtered.addTest(item)
           collect(suite)
-          print("Skipped host-specific upstream test:", excluded)
+          print("Skipped Android/ADB integration class:", excluded)
           result = unittest.TextTestRunner(verbosity=2).run(filtered)
           raise SystemExit(0 if result.wasSuccessful() else 1)
           PY
