@@ -1,0 +1,86 @@
+package com.opexless.pluginprobe;
+
+import android.content.Context;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.hooks.PluginsHooks;
+import org.telegram.tgnet.TLObject;
+import java.lang.reflect.Proxy;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Runtime check for the ExteraGram-facing JVM contract and controller lifecycle. */
+public final class HostApiContractProbe {
+    private HostApiContractProbe() {}
+
+    public static void verify(Context context) throws Exception {
+        Class<?> engineType = Class.forName(
+                "com.exteragram.messenger.plugins.PluginsController$PluginsEngine");
+        String[] required = {
+            "isPlugin", "parsePluginMetadata", "isEngineAvailable", "init", "checkDevServer",
+            "shutdown", "setPluginEnabled", "deletePlugin", "getPluginPath",
+            "canOpenInExternalApp", "openInExternalApp", "sharePlugin", "loadPluginSettings",
+            "getPluginSetting", "setPluginSetting", "clearPluginSettings", "getAllPluginSettings",
+            "executeOnAppEvent", "executePreRequestHook", "executePostRequestHook",
+            "executeUpdateHook", "executeUpdatesHook", "executeSendMessageHook",
+            "showInstallDialog", "loadPluginFromFile", "openPluginSettings", "openPluginSetting"
+        };
+        if (!engineType.isInterface()) throw new AssertionError("PluginsEngine is not an interface");
+        for (String name : required) {
+            boolean found = false;
+            for (java.lang.reflect.Method method : engineType.getMethods()) {
+                if (method.getName().equals(name)) { found = true; break; }
+            }
+            if (!found) throw new AssertionError("Missing PluginsEngine method: " + name);
+        }
+        if (!PluginsHooks.class.isAssignableFrom(PluginsController.class)) {
+            throw new AssertionError("PluginsController does not implement PluginsHooks");
+        }
+        if (!java.util.concurrent.ConcurrentHashMap.class.equals(
+                PluginsController.class.getMethod("getEngines").getReturnType())) {
+            throw new AssertionError("getEngines must return ConcurrentHashMap");
+        }
+
+        PluginsController controller = PluginsController.getInstance();
+        controller.configure(context);
+        controller.resetForStartup();
+        AtomicInteger initCalls = new AtomicInteger();
+        AtomicInteger stopCalls = new AtomicInteger();
+        Object proxy = Proxy.newProxyInstance(
+                engineType.getClassLoader(),
+                new Class<?>[] { engineType },
+                (instance, method, args) -> {
+                    if ("init".equals(method.getName())) {
+                        initCalls.incrementAndGet();
+                        ((Runnable) args[0]).run();
+                    } else if ("shutdown".equals(method.getName())) {
+                        stopCalls.incrementAndGet();
+                        ((Runnable) args[0]).run();
+                    } else if (method.getReturnType() == boolean.class) {
+                        return false;
+                    } else if (method.getReturnType() == int.class) {
+                        return 0;
+                    }
+                    return null;
+                }
+        );
+        PluginsController.PluginsEngine probe = (PluginsController.PluginsEngine) proxy;
+        PluginsController.registerEngine("probe.lifecycle", probe);
+        CountDownLatch initialized = new CountDownLatch(1);
+        controller.init(initialized::countDown);
+        if (!initialized.await(5, TimeUnit.SECONDS) || !controller.isInitialized() || initCalls.get() != 1) {
+            throw new AssertionError("Engine registry init lifecycle did not complete exactly once");
+        }
+        TLObject original = new TLObject();
+        if (controller.executePreRequestHook("probe", 0, original) != original) {
+            throw new AssertionError("Unregistered hook dispatch must preserve the original request");
+        }
+        CountDownLatch stopped = new CountDownLatch(1);
+        controller.shutdown(stopped::countDown);
+        if (!stopped.await(5, TimeUnit.SECONDS) || controller.isInitialized() || stopCalls.get() != 1) {
+            throw new AssertionError("Engine registry shutdown lifecycle did not complete exactly once");
+        }
+        PluginsController.unregisterEngine("probe.lifecycle", probe);
+        controller.resetForStartup();
+    }
+}
