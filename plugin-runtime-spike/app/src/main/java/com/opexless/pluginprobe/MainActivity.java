@@ -30,71 +30,86 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        String result;
-        try {
-            ExteraConfig.initialize(getApplicationContext());
-            if (!Python.isStarted()) {
-                Python.start(new AndroidPlatform(getApplicationContext()));
-            }
-
-            // Exercise the production source module's ABI selection and safe installer.
-            SdkArchiveInstaller.InstalledSdk installedSdk = SdkArchiveInstaller.install(
-                    getAssets(),
-                    Build.SUPPORTED_ABIS,
-                    getFilesDir()
-            );
-
-            File sdkVersion = copyAsset("plugins_pysdk/v.txt");
-            File pluginFile = copyAsset("plugin-source.plugin");
-            File elyxArchive = copyAsset("plugin-archive.elyx");
-
-            Python python = Python.getInstance();
-            String pythonResult = python.getModule("probe_plugin")
-                    .callAttr(
-                            "run",
-                            installedSdk.directory.getAbsolutePath(),
-                            sdkVersion.getAbsolutePath(),
-                            pluginFile.getAbsolutePath(),
-                            elyxArchive.getAbsolutePath()
-                    )
-                    .toJava(String.class);
-
-            Class.forName("de.robv.android.xposed.XC_MethodHook");
-            Class.forName("de.robv.android.xposed.XposedBridge");
-            Class.forName("com.android.dx.TypeId");
-            Class.forName("org.mvel2.MVEL");
-            Class.forName("com.exteragram.messenger.plugins.hooks.HookFilter");
-            Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodHook");
-            Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodReplacement");
-            verifyPythonHookAdapterContracts();
-
-            verifyProductionHostRegistry();
-            HostApiContractProbe.verify(getApplicationContext());
-            verifyHostBootstrapGate();
-
-            result = "PASS\n" + pythonResult
-                    + "\nSDK installer: ABI " + installedSdk.abi
-                    + ", version " + installedSdk.version
-                    + "\nSDK extraction: production installer passed"
-                    + "\nXposed bridge: present"
-                    + "\nDexMaker: present"
-                    + "\nMVEL: present"
-                    + "\nPython hook adapters: production classes and constructors present"
-                    + "\nProduction host registry: lifecycle and cleanup passed"
-                    + "\nHost bootstrap gate: fail-closed passed" + "\nPluginsEngine JVM contract: PASS" + "\nController engine registry lifecycle: PASS";
-            Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
-        } catch (Throwable error) {
-            result = "FAIL\n" + error.getClass().getName() + ": " + error.getMessage();
-            Log.e(TAG, "RESULT=FAIL", error);
-        }
-
         TextView view = new TextView(this);
-        view.setText(result);
+        view.setText("Opexless plugin runtime probe is running…");
         view.setTextSize(16);
         view.setPadding(32, 32, 32, 32);
         setContentView(view);
-    }
 
+        Thread probeThread = new Thread(() -> {
+            String result;
+            try {
+                ExteraConfig.initialize(getApplicationContext());
+                if (!Python.isStarted()) {
+                    Python.start(new AndroidPlatform(getApplicationContext()));
+                }
+                org.telegram.messenger.ApplicationLoader.applicationContext = getApplicationContext();
+
+                // Exercise the production SDK installer and ABI selection.
+                SdkArchiveInstaller.InstalledSdk installedSdk = SdkArchiveInstaller.install(
+                        getAssets(),
+                        Build.SUPPORTED_ABIS,
+                        getFilesDir()
+                );
+
+                File sdkVersion = copyAsset("plugins_pysdk/v.txt");
+                File pluginFile = copyAsset("plugin-source.plugin");
+                File elyxArchive = copyAsset("plugin-archive.elyx");
+
+                Python python = Python.getInstance();
+                String pythonResult = python.getModule("probe_plugin")
+                        .callAttr(
+                                "run",
+                                installedSdk.directory.getAbsolutePath(),
+                                sdkVersion.getAbsolutePath(),
+                                pluginFile.getAbsolutePath(),
+                                elyxArchive.getAbsolutePath()
+                        )
+                        .toJava(String.class);
+
+                Class.forName("de.robv.android.xposed.XC_MethodHook");
+                Class.forName("de.robv.android.xposed.XposedBridge");
+                Class.forName("com.android.dx.TypeId");
+                Class.forName("org.mvel2.MVEL");
+                Class.forName("com.exteragram.messenger.plugins.hooks.HookFilter");
+                Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodHook");
+                Class.forName("com.exteragram.messenger.plugins.xposed.PyMethodReplacement");
+                verifyPythonHookAdapterContracts();
+
+                verifyProductionHostRegistry();
+                HostApiContractProbe.verify(getApplicationContext());
+                verifyHostBootstrapGate();
+
+                // This executes _sdk_version.__start__() for real and waits for
+                // the Python-created ElyxEngine Java proxy to enter the registry.
+                RealSdkStartupProbe.verify(getApplicationContext());
+
+                result = "PASS\n" + pythonResult
+                        + "\nSDK installer: ABI " + installedSdk.abi
+                        + ", version " + installedSdk.version
+                        + "\nSDK extraction: production installer passed"
+                        + "\nXposed bridge: present"
+                        + "\nDexMaker: present"
+                        + "\nMVEL: present"
+                        + "\nPython hook adapters: production classes and constructors present"
+                        + "\nProduction host registry: lifecycle and cleanup passed"
+                        + "\nHost bootstrap gate: fail-closed passed"
+                        + "\nPluginsEngine JVM contract: PASS"
+                        + "\nController engine registry lifecycle: PASS"
+                        + "\nReal SDK __start__(): PASS"
+                        + "\nElyxEngine Java proxy registration: PASS"
+                        + "\nReal SDK __stop__(): PASS";
+                Log.i(TAG, "RESULT=PASS " + result.replace('\n', ' '));
+            } catch (Throwable error) {
+                result = "FAIL\n" + error.getClass().getName() + ": " + error.getMessage();
+                Log.e(TAG, "RESULT=FAIL", error);
+            }
+
+            final String completedResult = result;
+            runOnUiThread(() -> view.setText(completedResult));
+        }, "OpexlessPluginRuntimeProbe");
+        probeThread.start();
+    }
 
 
     private void verifyPythonHookAdapterContracts() throws Exception {
