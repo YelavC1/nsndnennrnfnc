@@ -356,3 +356,9 @@ module, and not included in the installed APK. The production host layer must be
 the extracted Opexless Telegram DEX types and method descriptors before any of these classes are
 compiled into a release/test client. The test-only Java stubs under
 `plugin-runtime-spike/app/src/main/java/com/exteragram/` are separate and must never be shipped.
+
+
+A Git-tree comparison against the exact upstream commit was also performed:
+- All 42 SDK source files match their upstream Git blob SHA exactly; the additional local file is the Opexless validation note.
+- All 43 imported Android host source files match upstream Git blob SHA exactly; the two additional files are local README/provenance notes.
+- No imported source file was altered during snapshotting.
