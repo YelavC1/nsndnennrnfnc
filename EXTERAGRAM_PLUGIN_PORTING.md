@@ -429,7 +429,9 @@ A new source-only module has been added under `plugin-runtime/src/main/java/com/
 - `PluginHostBootstrap` — explicit seam for the real Opexless controller, Telegram classes, hook adapters and legacy preferences.
 - `PluginMetadata` and `PluginRuntimeState` — normalized SDK metadata and lifecycle state.
 
-The disposable probe's Gradle source set now includes this directory so the production skeleton is compiled against the same Android/Chaquopy dependency stack. The module is not yet merged into the primary APK. The current Apktool-only rebrand pipeline does not compile Java sources or merge a new DEX, so no attempt has been made to force these classes into the immutable original APK.
+The disposable probe's Gradle source set now includes this directory so the production skeleton is compiled against the same Android/Chaquopy dependency stack. This compile-and-emulator pass completed successfully on run [50288429021](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50288429021): `BUILD SUCCESSFUL`, APK install/launch succeeded and the existing Python SDK probe still emitted `RESULT=PASS`. Artifact [17222247680](https://github.com/YelavC1/nsndnennrnfnc/actions/runs/50288429021/artifacts/17222247680) contains that compiled disposable APK and logs.
+
+The module is not yet merged into the primary APK. The current Apktool-only rebrand pipeline does not compile Java sources or merge a new DEX, so no attempt has been made to force these classes into the immutable original APK.
 
 ### 14.3. Remaining work before production readiness
 
