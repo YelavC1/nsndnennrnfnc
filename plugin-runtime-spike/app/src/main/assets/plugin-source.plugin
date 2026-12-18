@@ -1,0 +1,7 @@
+__id__ = "opexless_python_probe"
+__name__ = "Opexless Python Probe"
+__description__ = "Checks the bundled ExteraGram-compatible Python SDK metadata parser."
+__author__ = "Opexless CI"
+__version__ = "1.0.0"
+__min_version__ = "13.4.6"
+__requirements__ = ["requests", "pillow"]

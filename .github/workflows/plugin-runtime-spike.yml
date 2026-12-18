@@ -50,10 +50,11 @@ jobs:
             --channel stable \
             --abi arm64-v8a \
             --abi armeabi-v7a
-          python3 - <<'PY'
+          python3 - "$OUT" <<'PY'
           from pathlib import Path
-          import json, zipfile
-          root = Path("plugin-runtime-spike/sdk-output/plugins_pysdk")
+          import json, sys, zipfile
+          output = Path(sys.argv[1])
+          root = output / "plugins_pysdk"
           expected = ["sdk-arm64-v8a.zip", "sdk-armeabi-v7a.zip"]
           report = {"archives": [], "version": (root / "v.txt").read_text().strip()}
           for name in expected:
@@ -65,18 +66,21 @@ jobs:
                   if bad:
                       raise SystemExit(f"Corrupt entry in {name}: {bad}")
                   names = archive.namelist()
-                  if not any(n.startswith("base_plugin.pyc") for n in names):
+                  if "base_plugin.pyc" not in names:
                       raise SystemExit(f"base_plugin bytecode missing from {name}")
-                  if not any(n.startswith("elyxcore/_plugin.pyc") for n in names):
+                  if "elyxcore/_plugin.pyc" not in names:
                       raise SystemExit(f"ElyxCore bytecode missing from {name}")
                   if "v.txt" not in names:
                       raise SystemExit(f"SDK version marker missing from {name}")
               report["archives"].append({"name": name, "bytes": path.stat().st_size})
-          Path("plugin-runtime-spike/sdk-archive-validation.json").write_text(
+          (output.parent / "sdk-archive-validation.json").write_text(
               json.dumps(report, indent=2), encoding="utf-8"
           )
           print(json.dumps(report, indent=2))
           PY
+          ASSETS="$GITHUB_WORKSPACE/plugin-runtime-spike/app/src/main/assets"
+          mkdir -p "$ASSETS"
+          cp "$OUT/plugins_pysdk/sdk-arm64-v8a.zip" "$ASSETS/plugin-sdk.zip"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4

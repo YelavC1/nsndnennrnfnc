@@ -8,6 +8,11 @@ import android.widget.TextView;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
 public final class MainActivity extends Activity {
     private static final String TAG = "OPEXLESS_PLUGIN_PROBE";
 
@@ -21,9 +26,18 @@ public final class MainActivity extends Activity {
                 Python.start(new AndroidPlatform(getApplicationContext()));
             }
 
+            File sdkArchive = copyAsset("plugin-sdk.zip");
+            File pluginFile = copyAsset("plugin-source.plugin");
+            File elyxArchive = copyAsset("plugin-archive.elyx");
+
             Python python = Python.getInstance();
             String pythonResult = python.getModule("probe_plugin")
-                    .callAttr("run")
+                    .callAttr(
+                            "run",
+                            sdkArchive.getAbsolutePath(),
+                            pluginFile.getAbsolutePath(),
+                            elyxArchive.getAbsolutePath()
+                    )
                     .toJava(String.class);
 
             Class.forName("de.robv.android.xposed.XC_MethodHook");
@@ -31,7 +45,7 @@ public final class MainActivity extends Activity {
             Class.forName("com.android.dx.TypeId");
             Class.forName("org.mvel2.MVEL");
 
-            result = "PASS\nPython: " + pythonResult
+            result = "PASS\n" + pythonResult
                     + "\nXposed bridge: present"
                     + "\nDexMaker: present"
                     + "\nMVEL: present";
@@ -43,8 +57,22 @@ public final class MainActivity extends Activity {
 
         TextView view = new TextView(this);
         view.setText(result);
-        view.setTextSize(18);
+        view.setTextSize(16);
         view.setPadding(32, 32, 32, 32);
         setContentView(view);
+    }
+
+    private File copyAsset(String assetName) throws IOException {
+        File output = new File(getFilesDir(), assetName);
+        try (InputStream input = getAssets().open(assetName);
+             FileOutputStream stream = new FileOutputStream(output)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                stream.write(buffer, 0, count);
+            }
+            stream.flush();
+        }
+        return output;
     }
 }
