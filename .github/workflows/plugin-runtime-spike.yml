@@ -38,7 +38,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install host-side SDK test dependencies
-        run: python3 -m pip install --disable-pip-version-check PyYAML packaging
+        run: python3 -m pip install --disable-pip-version-check PyYAML packaging requests pillow beautifulsoup4 lxml debugpy
 
       - name: Test pinned ExteraGram Python SDK and build Python 3.11 archives
         shell: bash
@@ -102,6 +102,10 @@ jobs:
                       raise SystemExit(f"ElyxCore bytecode missing from {name}")
                   if "v.txt" not in names:
                       raise SystemExit(f"SDK version marker missing from {name}")
+                  marker = archive.read("v.txt").decode("utf-8").strip()
+                  expected_marker = f"{(root / 'v.txt').read_text(encoding='utf-8').strip()}|0"
+                  if marker != expected_marker:
+                      raise SystemExit(f"Wrong SDK version/channel marker in {name}: {marker!r}")
               report["archives"].append({"name": name, "bytes": path.stat().st_size})
           (output.parent / "sdk-archive-validation.json").write_text(
               json.dumps(report, indent=2), encoding="utf-8"
