@@ -52,13 +52,13 @@ public final class PythonPluginsEngine implements AutoCloseable {
         try {
             ensureDirectory(pluginsDirectory);
 
+            hostPrepared = true;
             PluginHostBootstrap.HostReport hostReport =
                     hostBootstrap.prepare(applicationContext, pluginsDirectory);
-            hostPrepared = true;
             if (hostReport == null || !hostReport.isReady()) {
                 throw new IllegalStateException("Opexless plugin host is incomplete: "
                         + (hostReport == null ? "no host report"
-                        : String.join(", ", hostReport.getMissingCapabilities())));
+                        : formatMissingCapabilities(hostReport.getMissingCapabilities())));
             }
 
             installedSdk = SdkArchiveInstaller.install(
@@ -148,7 +148,7 @@ public final class PythonPluginsEngine implements AutoCloseable {
             return null;
         }
         PyObject value = sdkModule.get("__version__");
-        return value == null ? null : value.toString();
+        return value == null ? null : value.toJava(String.class);
     }
 
     public synchronized String getSelectedAbi() {
@@ -239,6 +239,20 @@ public final class PythonPluginsEngine implements AutoCloseable {
         if (list != null && list.callAttr("__contains__", path).toBoolean()) {
             list.callAttr("remove", path);
         }
+    }
+
+    private static String formatMissingCapabilities(java.util.List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return "unknown host capability";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (String value : values) {
+            if (builder.length() > 0) {
+                builder.append(", ");
+            }
+            builder.append(value);
+        }
+        return builder.toString();
     }
 
     private static String stringValue(Map<Object, Object> metadata, String key) {
