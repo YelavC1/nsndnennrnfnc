@@ -962,7 +962,7 @@ class IntentsManager:
         hook = cls.__ghc()
         cls.__hooks.append(
             XposedBridge.hookMethod(
-                IntentsController.getClass().getDeclaredMethod("handleIntent", Intent.getClass()),
+                IntentsController.getInstance().getClass().getDeclaredMethod("handleIntent", Intent.getClass()),
                 hook.java,
             )
         )
