@@ -1,0 +1,3 @@
+[submodule "plugin-runtime-spike/exteraHook"]
+	path = plugin-runtime-spike/exteraHook
+	url = https://github.com/exteraSquad/exteraHook.git

@@ -12,6 +12,7 @@ android {
         main.java.srcDir("../../plugin-runtime/src/main/java")
     }
     compileSdk 36
+    ndkVersion "29.0.14206865"
     buildToolsVersion "36.0.0"
 
     defaultConfig {
@@ -21,7 +22,7 @@ android {
         versionCode 1
         versionName "0.1.0"
         ndk {
-            abiFilters "arm64-v8a", "x86_64"
+            abiFilters "arm64-v8a"
         }
 
         python {
@@ -52,7 +53,8 @@ android {
 
 
 dependencies {
-    implementation "com.exteragram.hook:hook-core:1.0.0"
+    implementation "com.exteragram.hook:hook-core:1.0.2"
     implementation "com.linkedin.dexmaker:dexmaker:2.28.6"
     implementation "org.mvel:mvel2:2.5.4.Final"
+    implementation "androidx.core:core:1.15.0"
 }

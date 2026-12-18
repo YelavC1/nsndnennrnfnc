@@ -20,5 +20,12 @@ dependencyResolutionManagement {
     }
 }
 
+// Pin the real native hook runtime. The gitlink in this repository fixes the exact upstream revision.
+includeBuild("exteraHook") {
+    dependencySubstitution {
+        substitute(module("com.exteragram.hook:hook-core")).using(project(":exterahook"))
+    }
+}
+
 rootProject.name = "OpexlessPluginRuntimeSpike"
 include(":app")

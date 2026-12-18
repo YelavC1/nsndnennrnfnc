@@ -48,6 +48,8 @@ public final class PluginsController implements PluginsHooks {
 
     /** Shared host state consumed by the pinned Python and Elyx SDKs. */
     public final ConcurrentHashMap<String, Plugin> plugins = new ConcurrentHashMap<>();
+    /** Kotlin object/Java field surface used by the pinned Python SDK. */
+    public final ConcurrentHashMap<String, PluginsEngine> engines = ENGINES;
     public volatile File pluginsDir;
     public volatile SharedPreferences preferences;
     public final ConcurrentHashMap<String, List<SettingItem>> settings = new ConcurrentHashMap<>();
@@ -219,6 +221,10 @@ public final class PluginsController implements PluginsHooks {
 
     public boolean isPluginActive(String pluginId) {
         return pluginId != null && !stopping.get() && activePlugins.contains(pluginId);
+    }
+
+    public boolean isPluginActive(Plugin plugin) {
+        return plugin != null && isPluginActive(plugin.getId());
     }
 
     public void addPartialHook(String pluginId, HookHandle handle) {
