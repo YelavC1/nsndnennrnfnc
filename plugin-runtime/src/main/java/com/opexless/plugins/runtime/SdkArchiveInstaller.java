@@ -255,7 +255,7 @@ public final class SdkArchiveInstaller {
     }
 
     private static void validateEntryName(String name) throws IOException {
-        if (name == null || name.isEmpty() || name.startsWith("/")
+        if (name == null || name.isEmpty() || name.startsWith("/") || name.contains("//")
                 || name.indexOf('\0') >= 0 || name.indexOf('\\') >= 0) {
             throw new IOException("Invalid SDK archive path: " + name);
         }
