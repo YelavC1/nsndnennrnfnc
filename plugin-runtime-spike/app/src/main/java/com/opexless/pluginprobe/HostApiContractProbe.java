@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Runtime check for the ExteraGram-facing JVM contract and controller lifecycle. */
 public final class HostApiContractProbe {
@@ -55,6 +56,7 @@ public final class HostApiContractProbe {
         AtomicInteger lateInitCalls = new AtomicInteger();
         AtomicInteger lateStopCalls = new AtomicInteger();
         AtomicReference<PluginsController.PluginsEngine> lateEngine = new AtomicReference<>();
+        AtomicReference<PluginsController.HookResult<TLObject>> hookResult = new AtomicReference<>();
         Object proxy = Proxy.newProxyInstance(
                 engineType.getClassLoader(),
                 new Class<?>[] { engineType },
@@ -90,6 +92,10 @@ public final class HostApiContractProbe {
                     } else if ("shutdown".equals(method.getName())) {
                         stopCalls.incrementAndGet();
                         ((Runnable) args[0]).run();
+                    } else if ("isEngineAvailable".equals(method.getName())) {
+                        return true;
+                    } else if ("executePreRequestHook".equals(method.getName())) {
+                        return hookResult.get();
                     } else if (method.getReturnType() == boolean.class) {
                         return false;
                     } else if (method.getReturnType() == int.class) {
@@ -110,9 +116,34 @@ public final class HostApiContractProbe {
             throw new AssertionError("Engine registry reported unexpected initialization errors");
         }
         TLObject original = new TLObject();
-        if (controller.executePreRequestHook("probe", 0, original) != original) {
+        if (controller.executePreRequestHook("unregistered", 0, original) != original) {
             throw new AssertionError("Unregistered hook dispatch must preserve the original request");
         }
+
+        Plugin hookPlugin = new Plugin("probe.hooks", "Probe hooks");
+        hookPlugin.setEngine("probe.lifecycle");
+        controller.plugins.put(hookPlugin.getId(), hookPlugin);
+        controller.setPluginActive(hookPlugin.getId(), true);
+        controller.addEventHook(hookPlugin.getId(), "probe.request", false, 50);
+
+        TLObject modified = new TLObject();
+        hookResult.set(new PluginsController.HookResult<>(modified, false, false));
+        if (controller.executePreRequestHook("probe.request", 0, original) != modified) {
+            throw new AssertionError("Pre-request hook modification was not dispatched");
+        }
+
+        hookResult.set(new PluginsController.HookResult<>(modified, true, false));
+        if (controller.executePreRequestHook("probe.request", 0, original) != null) {
+            throw new AssertionError("Pre-request hook cancellation was not applied");
+        }
+
+        hookResult.set(new PluginsController.HookResult<>(modified, false, true));
+        if (controller.executePreRequestHook("probe.request", 0, original) != modified) {
+            throw new AssertionError("Final hook result was not returned");
+        }
+        controller.cleanupPlugin(hookPlugin.getId());
+        controller.plugins.remove(hookPlugin.getId());
+
         CountDownLatch stopped = new CountDownLatch(1);
         controller.shutdown(stopped::countDown);
         if (!stopped.await(5, TimeUnit.SECONDS) || controller.isInitialized()
