@@ -336,3 +336,23 @@ Verified by that run:
 - Every archive passed ZIP integrity checks and includes `base_plugin.pyc`, `extera_utils/metadata_parser.pyc`, `elyxcore/_plugin.pyc`, `elyxcore/_plugin_engine.pyc` and the embedded `v.txt` channel marker.
 
 The separate Android probe run **50218772210** has completed host SDK packaging and Gradle dependency resolution/build, and reached the emulator install/launch step. That emulator step has not yet returned a verified result. The current probe imports the upstream `base_plugin.BasePlugin` module using test-only host API stubs; even a successful import will validate Python/SDK class loading only, not the production Opexless host API or method-hook behavior.
+
+
+## 11. Android host reference snapshot (2026-12-18)
+
+A reference-only subset of the ExteraGram Android plugin host was added under
+`third_party/exteragram/android-plugin-host/` from the same pinned upstream revision
+`b4d852f48f2734a0bee1a74a0939be621612262a`.
+
+- 43 files, approximately 404,784 source bytes.
+- Includes the controller, Python engine, plugin model/constants, hook records and filters,
+  settings models, Python hook adapters, pip/dependency controller, analyzer, signature/update
+  helpers, watchdog and utility classes.
+- The public catalog/repository browser is excluded.
+- Original ExteraGram copyright/license headers have been kept.
+
+These files are reference sources only. They are not yet adapted to Opexless, not a build-ready
+module, and not included in the installed APK. The production host layer must be checked against
+the extracted Opexless Telegram DEX types and method descriptors before any of these classes are
+compiled into a release/test client. The test-only Java stubs under
+`plugin-runtime-spike/app/src/main/java/com/exteragram/` are separate and must never be shipped.
