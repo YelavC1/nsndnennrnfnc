@@ -122,10 +122,18 @@ public final class PluginsWatchdog implements AutoCloseable {
         scheduler = null;
         if (current != null) current.shutdownNow();
 
+        java.util.Set<String> frozenPluginIds = new java.util.HashSet<>();
         for (Execution execution : executing.values()) {
-            if (execution.frozen) clearNotRespondingWhenIdle(execution.pluginId);
+            if (execution.frozen) frozenPluginIds.add(execution.pluginId);
         }
         executing.clear();
+        for (String pluginId : frozenPluginIds) {
+            Plugin plugin = controller.plugins.get(pluginId);
+            if (plugin != null && plugin.isNotResponding()) {
+                plugin.setNotResponding(false);
+                controller.notifyPluginsChanged();
+            }
+        }
     }
 
     @Override public void close() {
