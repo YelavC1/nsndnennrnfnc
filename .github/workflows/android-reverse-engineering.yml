@@ -7,6 +7,10 @@ on:
       - ".github/workflows/android-reverse-engineering.yml"
       - "decompiler/**"
       - "tools/apk_inventory.py"
+      - "tools/patch_sdk_build_version.py"
+      - "tools/tests/**"
+      - "tools/BUILD_VERSION_BRIDGE.md"
+      - "reconstruction/PLUGIN_HOST_INTEGRATION_AUDIT.md"
   release:
     types: [published]
   workflow_dispatch:
@@ -159,6 +163,79 @@ jobs:
           java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f \
             -o output/apktool "input/$APK_ASSET_NAME" 2>&1 | tee output/apktool.log
 
+      - name: Validate BuildVars SDK bridge on a disposable APK copy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Run unit tests against the small Smali fixture."
+          python3 -m unittest discover -s tools/tests -v | tee output/buildvars-patch-fixture-tests.txt
+
+          mapfile -t ORIGINAL_BUILDVARS < <(find output/apktool -type f -path '*/org/telegram/messenger/BuildVars.smali')
+          if [[ "${#ORIGINAL_BUILDVARS[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one decoded BuildVars.smali, found ${#ORIGINAL_BUILDVARS[@]}."
+            exit 1
+          fi
+
+          export OPEXLESS_BUILDDVARS_SMALI="${ORIGINAL_BUILDVARS[0]}"
+          python3 -m unittest discover -s tools/tests -v | tee output/buildvars-patch-real-apk-tests.txt
+
+          TEST_ROOT="$RUNNER_TEMP/opexless-buildvars-bridge-apktool"
+          VERIFY_ROOT="$RUNNER_TEMP/opexless-buildvars-bridge-roundtrip"
+          TEST_APK="$RUNNER_TEMP/opexless-buildvars-bridge-test.apk"
+          cp -a output/apktool "$TEST_ROOT"
+
+          mapfile -t TEST_BUILDVARS < <(find "$TEST_ROOT" -type f -path '*/org/telegram/messenger/BuildVars.smali')
+          if [[ "${#TEST_BUILDVARS[@]}" -ne 1 ]]; then
+            echo "::error::Test copy has ${#TEST_BUILDVARS[@]} BuildVars Smali files."
+            exit 1
+          fi
+
+          python3 tools/patch_sdk_build_version.py "${TEST_BUILDVARS[0]}" \
+            --build-version 74219 \
+            --expected-version-name 13.4.6-beta11 \
+            > output/buildvars-patch-report.json
+
+          grep -Fq '.field public static BUILD_VERSION:I = 0x121eb' "${TEST_BUILDVARS[0]}"
+
+          # Rebuild only the disposable Apktool copy. This does not replace or
+          # modify input/base.apk, output/apktool, or the primary Opexless APK.
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" b "$TEST_ROOT" \
+            -o "$TEST_APK" 2>&1 | tee output/buildvars-bridge-apktool-build.log
+          test -s "$TEST_APK"
+
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" dump badging "$TEST_APK" \
+            > output/buildvars-bridge-apk-badging.txt
+          grep -Fq "versionCode='74219'" output/buildvars-bridge-apk-badging.txt
+          grep -Fq "versionName='13.4.6-beta11'" output/buildvars-bridge-apk-badging.txt
+
+          # Decode the test APK again and prove the integer static field
+          # survived Smali -> DEX -> Smali assembly.
+          java -jar "$RUNNER_TEMP/apktool_3.0.3.jar" d -f "$TEST_APK" \
+            -o "$VERIFY_ROOT" 2>&1 | tee output/buildvars-bridge-roundtrip.log
+          mapfile -t VERIFIED_BUILDVARS < <(find "$VERIFY_ROOT" -type f -path '*/org/telegram/messenger/BuildVars.smali')
+          if [[ "${#VERIFIED_BUILDVARS[@]}" -ne 1 ]]; then
+            echo "::error::Round-trip decode has ${#VERIFIED_BUILDVARS[@]} BuildVars Smali files."
+            exit 1
+          fi
+          grep -Fq '.field public static BUILD_VERSION:I = 0x121eb' "${VERIFIED_BUILDVARS[0]}"
+
+          {
+            echo "result=success"
+            echo "source_apk_sha256=$EXPECTED_SHA256"
+            echo "source_version_name=13.4.6-beta11"
+            echo "source_version_code=74219"
+            echo "added_field=org.telegram.messenger.BuildVars.BUILD_VERSION:I"
+            echo "value_decimal=74219"
+            echo "value_hex=0x121eb"
+            echo "apktool_smali_dex_smali_roundtrip=passed"
+            sha256sum "$TEST_APK"
+          } | tee output/buildvars-bridge-validation.txt
+
+          # The rebuilt test APK is deliberately not uploaded as an installable
+          # application artifact; only validation evidence is retained.
+          rm -f "$TEST_APK"
+
       - name: Download pinned JADX and decompile all DEX
         shell: bash
         run: |
@@ -195,6 +272,7 @@ jobs:
             echo "apk_asset_name=$APK_ASSET_NAME"
             echo "baseline_gradle_build=not_attempted_no_original_gradle_project"
             echo "plugin_runtime_integration=not_attempted"
+            echo "buildvars_sdk_bridge_test=$(test -s output/buildvars-bridge-validation.txt && echo passed || echo not_completed)"
           } > output/completion-status.txt
 
       - name: Upload decompilation reports and sources
