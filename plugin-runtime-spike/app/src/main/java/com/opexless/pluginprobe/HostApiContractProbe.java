@@ -1,7 +1,10 @@
 package com.opexless.pluginprobe;
 
 import android.content.Context;
+import android.content.Intent;
 import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.Plugin;
+import com.exteragram.messenger.utils.IntentsController;
 import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import org.telegram.tgnet.TLObject;
 import java.lang.reflect.Proxy;
@@ -36,6 +39,8 @@ public final class HostApiContractProbe {
         if (!PluginsHooks.class.isAssignableFrom(PluginsController.class)) {
             throw new AssertionError("PluginsController does not implement PluginsHooks");
         }
+        IntentsController.class.getDeclaredMethod("handleIntent", Intent.class);
+        PluginsController.class.getField("watchdog");
         if (!java.util.concurrent.ConcurrentHashMap.class.equals(
                 PluginsController.class.getMethod("getEngines").getReturnType())) {
             throw new AssertionError("getEngines must return ConcurrentHashMap");
@@ -82,5 +87,17 @@ public final class HostApiContractProbe {
         }
         PluginsController.unregisterEngine("probe.lifecycle", probe);
         controller.resetForStartup();
+
+        Plugin watchedPlugin = new Plugin("probe.watchdog", "Probe watchdog");
+        controller.plugins.put(watchedPlugin.getId(), watchedPlugin);
+        controller.watchdog.onPluginExecutionStarted(watchedPlugin.getId());
+        if (controller.watchdog.getTrackedExecutionCount() != 1) {
+            throw new AssertionError("Watchdog did not track plugin execution");
+        }
+        controller.watchdog.onPluginExecutionFinished(watchedPlugin.getId());
+        if (controller.watchdog.getTrackedExecutionCount() != 0) {
+            throw new AssertionError("Watchdog did not release completed execution");
+        }
+        controller.plugins.remove(watchedPlugin.getId());
     }
 }
