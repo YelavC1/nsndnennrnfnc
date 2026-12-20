@@ -25,8 +25,6 @@ import android.widget.TextView;
 
 import org.telegram.ui.ActionBar.Theme;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -221,11 +219,4 @@ public final class PluginRequirementsView extends ViewGroup {
         return "https://pypi.org/project/" + project + "/";
     }
 
-    private static int dp(Context context, float value) {
-        return (int) (TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                value,
-                context.getResources().getDisplayMetrics()
-        ) + 0.5f);
-    }
 }
