@@ -8,6 +8,7 @@ import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PythonPluginsEngineAdapter;
 import com.opexless.plugins.runtime.PluginHostBootstrap;
+import com.opexless.plugins.runtime.PluginHostContract;
 
 import org.telegram.messenger.Utilities;
 
@@ -53,25 +54,7 @@ public final class ExteraServices {
                     if (!pluginsDirectory.isDirectory()) {
                         throw new IllegalStateException("Plugin storage directory is unavailable.");
                     }
-                    String[] required = {
-                        "com.exteragram.messenger.plugins.PluginsController",
-                        "com.exteragram.messenger.plugins.PluginsController$PluginsEngine",
-                        "com.exteragram.messenger.plugins.hooks.PluginsHooks",
-                        "com.exteragram.messenger.plugins.models.CustomSetting",
-                        "com.exteragram.messenger.plugins.utils.ClassProxy",
-                        "com.exteragram.messenger.utils.IntentsController",
-                        "de.robv.android.xposed.XposedBridge",
-                        "com.android.dx.DexMaker",
-                        "org.mvel2.MVEL"
-                    };
-                    List<String> missing = new ArrayList<>();
-                    for (String className : required) {
-                        try {
-                            Class.forName(className);
-                        } catch (Throwable error) {
-                            missing.add(className);
-                        }
-                    }
+                    List<String> missing = PluginHostContract.findMissingCapabilities();
                     return new HostReport(missing, new ArrayList<>());
                 }
 

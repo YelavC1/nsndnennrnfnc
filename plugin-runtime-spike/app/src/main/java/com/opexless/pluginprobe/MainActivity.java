@@ -14,6 +14,7 @@ import com.opexless.plugins.runtime.PluginHostBootstrap;
 import com.opexless.plugins.runtime.PluginRuntimeState;
 import com.opexless.plugins.runtime.PythonPluginsEngine;
 import com.opexless.plugins.runtime.SdkArchiveInstaller;
+import com.opexless.plugins.runtime.PluginHostContract;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -80,6 +81,11 @@ public final class MainActivity extends Activity {
 
                 verifyProductionHostRegistry();
                 HostApiContractProbe.verify(getApplicationContext());
+                java.util.List<String> missingHostCapabilities = PluginHostContract.findMissingCapabilities();
+                if (!missingHostCapabilities.isEmpty()) {
+                    throw new AssertionError("Production host contract is incomplete: " + missingHostCapabilities);
+                }
+                Log.i(TAG, "PLUGIN_HOST_CONTRACT=PASS");
                 verifyHostBootstrapGate();
 
                 // ShadowHook requires native ARM execution. The CI x86_64 AVD

@@ -1,0 +1,229 @@
+package com.opexless.plugins.runtime;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+
+import com.exteragram.messenger.plugins.Plugin;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.hooks.PluginsHooks;
+import com.exteragram.messenger.plugins.models.CustomSetting;
+import com.exteragram.messenger.plugins.pip.PipController;
+import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
+import com.exteragram.messenger.plugins.utils.ClassProxy;
+import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
+import com.exteragram.messenger.utils.AppUtils;
+import com.exteragram.messenger.utils.IntentsController;
+
+import org.telegram.messenger.AccountInstance;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DispatchQueue;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.BaseFragment;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Runtime verifier for the exact JVM surface consumed by the pinned
+ * ExteraGram Python SDK. It reports missing members before SDK __start__()
+ * can run and turn a late Python import failure into a misleading traceback.
+ *
+ * The disposable probe runs this against test shims only to verify the Opexless
+ * Java surface. Production readiness still requires these Telegram classes
+ * to resolve from the real host DEX, never from probe shims.
+ */
+public final class PluginHostContract {
+    private PluginHostContract() {
+    }
+
+    public static List<String> findMissingCapabilities() {
+        List<String> missing = new ArrayList<>();
+
+        requireClass(missing, "com.exteragram.messenger.ExteraConfig");
+        requireClass(missing, "com.exteragram.messenger.plugins.PluginsController");
+        requireClass(missing, "com.exteragram.messenger.plugins.PluginsController$PluginsEngine");
+        requireClass(missing, "com.exteragram.messenger.plugins.hooks.HookFilter");
+        requireClass(missing, "de.robv.android.xposed.XC_MethodHook");
+        requireClass(missing, "de.robv.android.xposed.XposedBridge");
+        requireClass(missing, "com.android.dx.DexMaker");
+        requireClass(missing, "org.mvel2.MVEL");
+        requireClass(missing, "org.telegram.messenger.ApplicationLoader");
+        requireClass(missing, "org.telegram.messenger.BuildVars");
+        requireClass(missing, "org.telegram.messenger.AccountInstance");
+        requireClass(missing, "org.telegram.messenger.DispatchQueue");
+        requireClass(missing, "org.telegram.tgnet.TLObject");
+        requireClass(missing, "org.telegram.tgnet.TLRPC");
+        requireClass(missing, "org.telegram.messenger.MessageObject");
+        requireClass(missing, "org.telegram.messenger.Utilities");
+        requireClass(missing, "org.telegram.messenger.SendMessagesHelper");
+        requireClass(missing, "org.telegram.ui.ActionBar.BaseFragment");
+
+        requireStaticField(missing, ExteraConfig.class, "pluginsEngine", boolean.class);
+        requireStaticField(missing, ExteraConfig.class, "pluginsSafeMode", boolean.class);
+        requireStaticField(missing, ExteraConfig.class, "pluginsDevMode", boolean.class);
+        requireStaticField(missing, ExteraConfig.class, "pluginsUnknownSources", boolean.class);
+        requireStaticField(missing, ExteraConfig.class, "pluginsStaticAnalysis", boolean.class);
+        requireStaticField(missing, ExteraConfig.class, "pinnedPlugins", Set.class);
+        requireMethod(missing, ExteraConfig.class, "initialize", Context.class);
+
+        requireStaticField(missing, ApplicationLoader.class, "applicationContext", Context.class);
+        requireStaticField(missing, org.telegram.messenger.BuildVars.class, "BUILD_VERSION", int.class);
+        requireStaticField(missing, org.telegram.messenger.BuildVars.class, "BUILD_VERSION_STRING", String.class);
+
+        requireField(missing, PluginsController.class, "plugins", ConcurrentHashMap.class);
+        requireField(missing, PluginsController.class, "engines", ConcurrentHashMap.class);
+        requireField(missing, PluginsController.class, "pluginsDir", File.class);
+        requireField(missing, PluginsController.class, "preferences", SharedPreferences.class);
+        requireField(missing, PluginsController.class, "settings", ConcurrentHashMap.class);
+        requireField(missing, PluginsController.class, "watchdog", PluginsWatchdog.class);
+        requireField(missing, PluginsController.class, "updateNotificationRunnable", Runnable.class);
+
+        requireStaticMethod(missing, PluginsController.class, "getInstance");
+        requireStaticMethod(missing, PluginsController.class, "getEngines");
+        requireStaticMethod(missing, PluginsController.class, "registerEngine",
+                String.class, PluginsController.PluginsEngine.class);
+        requireStaticMethod(missing, PluginsController.class, "unregisterEngine",
+                String.class, PluginsController.PluginsEngine.class);
+        requireStaticMethod(missing, PluginsController.class, "runOnPluginsQueue", Runnable.class);
+        requireMethod(missing, PluginsController.class, "configure", Context.class);
+        requireMethod(missing, PluginsController.class, "init", Runnable.class);
+        requireMethod(missing, PluginsController.class, "shutdown", Runnable.class);
+        requireMethod(missing, PluginsController.class, "cleanupPlugin", String.class);
+        requireMethod(missing, PluginsController.class, "loadPluginSettings", String.class);
+        requireMethod(missing, PluginsController.class, "notifyPluginsChanged");
+
+        Class<?> engine = PluginsController.PluginsEngine.class;
+        if (!engine.isInterface()) {
+            missing.add(engine.getName() + " must be an interface");
+        }
+        requireMethod(missing, engine, "isPlugin", File.class, MessageObject.class);
+        requireMethod(missing, engine, "parsePluginMetadata", String.class);
+        requireMethod(missing, engine, "isEngineAvailable");
+        requireMethod(missing, engine, "init", Runnable.class);
+        requireMethod(missing, engine, "checkDevServer");
+        requireMethod(missing, engine, "shutdown", Runnable.class);
+        requireMethod(missing, engine, "setPluginEnabled", String.class, boolean.class, Utilities.Callback.class);
+        requireMethod(missing, engine, "deletePlugin", String.class, Utilities.Callback.class);
+        requireMethod(missing, engine, "getPluginPath", String.class);
+        requireMethod(missing, engine, "canOpenInExternalApp");
+        requireMethod(missing, engine, "openInExternalApp", String.class);
+        requireMethod(missing, engine, "sharePlugin", String.class);
+        requireMethod(missing, engine, "loadPluginSettings", String.class);
+        requireMethod(missing, engine, "getPluginSetting", String.class, String.class, Object.class);
+        requireMethod(missing, engine, "setPluginSetting", String.class, String.class, Object.class);
+        requireMethod(missing, engine, "clearPluginSettings", String.class);
+        requireMethod(missing, engine, "getAllPluginSettings", String.class);
+        requireMethod(missing, engine, "executeOnAppEvent", String.class);
+        requireMethod(missing, engine, "executePreRequestHook", String.class, int.class, TLObject.class, String.class);
+        requireMethod(missing, engine, "executePostRequestHook",
+                String.class, int.class, TLObject.class, TLRPC.TL_error.class, String.class);
+        requireMethod(missing, engine, "executeUpdateHook",
+                String.class, int.class, TLRPC.Update.class, String.class);
+        requireMethod(missing, engine, "executeUpdatesHook",
+                String.class, int.class, TLRPC.Updates.class, String.class);
+        requireMethod(missing, engine, "executeSendMessageHook",
+                int.class, SendMessagesHelper.SendMessageParams.class, String.class);
+        requireMethod(missing, engine, "showInstallDialog",
+                BaseFragment.class, InstallPluginBottomSheet.PluginInstallParams.class);
+        requireMethod(missing, engine, "loadPluginFromFile",
+                String.class, Plugin.class, Utilities.Callback.class, PipController.InstallerDelegate.class);
+        requireMethod(missing, engine, "openPluginSettings", String.class, BaseFragment.class);
+        requireMethod(missing, engine, "openPluginSettings", Plugin.class, BaseFragment.class);
+        requireMethod(missing, engine, "openPluginSetting", Plugin.class, String.class, BaseFragment.class);
+        requireMethod(missing, engine, "openPluginSetting", String.class, String.class, BaseFragment.class);
+
+        requireMethod(missing, IntentsController.class, "handleIntent", Intent.class);
+        requireMethod(missing, AppUtils.class, "log", String.class);
+        requireMethod(missing, AppUtils.class, "log", Throwable.class);
+        requireMethod(missing, AppUtils.class, "log", String.class, Throwable.class);
+        requireMethod(missing, PluginsHooks.class, "executePreRequestHook", String.class, int.class, TLObject.class);
+        requireMethod(missing, PluginsHooks.class, "executeUpdateHook",
+                String.class, int.class, TLRPC.Update.class);
+
+        return missing.isEmpty()
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(missing);
+    }
+
+    private static void requireClass(List<String> missing, String name) {
+        try {
+            Class.forName(name);
+        } catch (Throwable error) {
+            missing.add("class " + name);
+        }
+    }
+
+    private static void requireField(
+            List<String> missing, Class<?> owner, String name, Class<?> expectedType) {
+        try {
+            Field field = owner.getField(name);
+            if (!expectedType.isAssignableFrom(field.getType())) {
+                missing.add(owner.getName() + "." + name + " type " + expectedType.getName());
+            }
+        } catch (Throwable error) {
+            missing.add(owner.getName() + "." + name);
+        }
+    }
+
+    private static void requireStaticField(
+            List<String> missing, Class<?> owner, String name, Class<?> expectedType) {
+        try {
+            Field field = owner.getField(name);
+            if (!Modifier.isStatic(field.getModifiers())
+                    || !expectedType.isAssignableFrom(boxIfPrimitive(field.getType()))) {
+                missing.add(owner.getName() + "." + name + " static " + expectedType.getName());
+            }
+        } catch (Throwable error) {
+            missing.add(owner.getName() + "." + name);
+        }
+    }
+
+    private static Class<?> boxIfPrimitive(Class<?> type) {
+        if (type == boolean.class) return Boolean.class;
+        if (type == int.class) return Integer.class;
+        if (type == long.class) return Long.class;
+        if (type == float.class) return Float.class;
+        if (type == double.class) return Double.class;
+        if (type == short.class) return Short.class;
+        if (type == byte.class) return Byte.class;
+        if (type == char.class) return Character.class;
+        return type;
+    }
+
+    private static void requireMethod(
+            List<String> missing, Class<?> owner, String name, Class<?>... parameterTypes) {
+        try {
+            Method method = owner.getMethod(name, parameterTypes);
+            if (method == null) {
+                missing.add(owner.getName() + "#" + name);
+            }
+        } catch (Throwable error) {
+            missing.add(owner.getName() + "#" + name);
+        }
+    }
+
+    private static void requireStaticMethod(
+            List<String> missing, Class<?> owner, String name, Class<?>... parameterTypes) {
+        try {
+            Method method = owner.getMethod(name, parameterTypes);
+            if (!Modifier.isStatic(method.getModifiers())) {
+                missing.add(owner.getName() + "#" + name + " must be static");
+            }
+        } catch (Throwable error) {
+            missing.add(owner.getName() + "#" + name);
+        }
+    }
+}
