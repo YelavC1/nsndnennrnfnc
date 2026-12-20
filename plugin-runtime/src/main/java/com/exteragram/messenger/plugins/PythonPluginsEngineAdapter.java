@@ -476,7 +476,7 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                 }
                 if (installingId != null) {
                     PluginsController controller = PluginsController.getInstance();
-                    if (previousPlugin != null && (!backedUp || restored)) {
+                    if (previousPlugin != null) {
                         controller.plugins.put(installingId, previousPlugin);
                         if (wasEnabled && destination != null && destination.isFile()) {
                             try { enablePluginInternal(previousPlugin); }
@@ -484,8 +484,11 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                                 previousPlugin.setError(restoreError);
                                 AppUtils.log("Failed to re-enable previous plugin version: " + installingId, restoreError);
                             }
+                        } else if (wasEnabled) {
+                            previousPlugin.setError(new IOException(
+                                    "The previous plugin version could not be restored after update failure"));
                         }
-                    } else if (previousPlugin == null) {
+                    } else {
                         controller.plugins.remove(installingId);
                         preferences.edit().remove(ENABLED_KEY_PREFIX + installingId).apply();
                     }
@@ -597,11 +600,9 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
             if (spec == null) return;
             origin = spec.get("origin");
             String moduleOrigin = origin == null ? null : origin.toString();
-            if (moduleOrigin == null || moduleOrigin.trim().isEmpty()
-                    || !"built-in".equals(moduleOrigin) && !"frozen".equals(moduleOrigin)
+            if (moduleOrigin != null && !moduleOrigin.trim().isEmpty()
                     && pluginFile.getCanonicalFile().equals(new File(moduleOrigin).getCanonicalFile())) {
-                if (moduleOrigin != null && pluginFile.getCanonicalFile().equals(
-                        new File(moduleOrigin).getCanonicalFile())) return;
+                return;
             }
             throw new IllegalArgumentException(
                     "Plugin ID '" + pluginId + "' is already owned by another Python module: "
