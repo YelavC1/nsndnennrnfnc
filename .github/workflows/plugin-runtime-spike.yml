@@ -230,7 +230,7 @@ jobs:
     needs: runtime-probe
     if: ${{ needs.runtime-probe.result == 'success' }}
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Check out probe script
         uses: actions/checkout@v7
