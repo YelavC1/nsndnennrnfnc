@@ -34,7 +34,7 @@
 
 - [ ] The newest CI run `50618403458` is testing the probe after the native-bridge detection fix. Python tests, Android dependency installation, Gradle APK build and KVM setup have passed; the Android emulator smoke test is currently running.
 - [ ] Real upstream `_sdk_version.__start__()` / `__stop__()` on native ARM64 is not yet a passing gate. The earlier x86_64 emulator tried to initialize ShadowHook through ARM translation and failed; that is an environment mismatch, not evidence that native ARM64 works.
-- [ ] The current `ExteraServices` bootstrap checks class presence, but it is not yet a complete production host bridge backed by the real Opexless Telegram DEX.
+- [ ] A strict `PluginHostContract` now checks required controller/engine method signatures, public fields, `ExteraConfig` flags and the patched `BuildVars.BUILD_VERSION` before SDK startup; the current CI probe is validating this against test shims. This is a contract gate, not yet a complete production host bridge backed by real Telegram DEX behavior.
 - [ ] The Python engine adapter still contains explicit placeholders for installed-plugin activation, deletion, installation UI, settings UI, events and actual hook results. A compile pass is not plugin compatibility.
 
 ## Release gates and implementation sequence
