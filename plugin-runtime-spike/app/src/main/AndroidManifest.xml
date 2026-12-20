@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application
         android:allowBackup="false"
         android:label="Opexless Plugin Runtime Probe"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!--
+          exteraHook merges an eager provider which initializes ShadowHook before
+          MainActivity can inspect Build.SUPPORTED_ABIS. The x86 AVD advertises ARM
+          through libndk_translation, which is not a supported inline-hook runtime.
+          The native ARM64 probe initializes ExteraHook explicitly after ABI checks.
+        -->
+        <provider
+            android:name="com.exteragram.hook.runtime.HookInitProvider"
+            tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

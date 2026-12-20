@@ -32,8 +32,28 @@ if ! adb shell monkey -p com.opexless.pluginprobe 1 2>&1 | tee "$LOG_DIR/launch.
   exit 1
 fi
 
-sleep 12
-adb logcat -d -s OPEXLESS_PLUGIN_PROBE:I '*:S' | tee "$LOG_DIR/emulator-smoke.log"
+FOUND_RESULT=""
+for attempt in $(seq 1 30); do
+  adb logcat -d -s OPEXLESS_PLUGIN_PROBE:I '*:S' > "$LOG_DIR/emulator-smoke.log"
+  if grep -Eq "RESULT=(PASS|FAIL)" "$LOG_DIR/emulator-smoke.log"; then
+    FOUND_RESULT=1
+    break
+  fi
+  sleep 2
+done
+cat "$LOG_DIR/emulator-smoke.log"
+
+if [[ -z "$FOUND_RESULT" ]]; then
+  adb logcat -d -b all > "$LOG_DIR/runtime-timeout-logcat.txt" || true
+  echo "Android probe did not emit a result marker within 60 seconds." >&2
+  exit 1
+fi
+
+if grep -Fq "RESULT=FAIL" "$LOG_DIR/emulator-smoke.log"; then
+  adb logcat -d -b all > "$LOG_DIR/runtime-failure-logcat.txt" || true
+  echo "Android probe emitted RESULT=FAIL." >&2
+  exit 1
+fi
 
 if ! grep -Fq "RESULT=PASS" "$LOG_DIR/emulator-smoke.log"; then
   adb logcat -d -b all > "$LOG_DIR/runtime-failure-logcat.txt" || true

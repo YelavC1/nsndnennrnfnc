@@ -2,6 +2,7 @@ package com.opexless.pluginprobe;
 
 import android.content.Context;
 
+import com.exteragram.hook.ExteraHook;
 import com.exteragram.messenger.ExteraServices;
 import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.PluginsConstants;
@@ -42,6 +43,14 @@ public final class RealSdkStartupProbe {
     public static void verify(Context suppliedContext) throws Exception {
         Context context = suppliedContext.getApplicationContext();
         ApplicationLoader.applicationContext = context;
+
+        // The probe manifest suppresses exteraHook's eager provider so x86
+        // translation cannot initialize ARM inline hooks before ABI detection.
+        // On this genuine ARM64 gate, initialize the native backend explicitly.
+        if (!ExteraHook.initialize()) {
+            throw new AssertionError("Native ExteraHook backend initialization returned false");
+        }
+        LogMarker.emit("EXTERAHOOK_NATIVE_INIT=PASS");
 
         CountDownLatch started = new CountDownLatch(1);
         AtomicReference<String> startError = new AtomicReference<>();
