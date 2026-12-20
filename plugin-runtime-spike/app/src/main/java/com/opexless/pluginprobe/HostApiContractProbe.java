@@ -123,6 +123,17 @@ public final class HostApiContractProbe {
                 null, viewerText, "viewer-probe.txt")) {
             throw new AssertionError("File viewer must fail safely without a host Activity");
         }
+        org.telegram.ui.ActionBar.BaseFragment viewerFragment =
+                new org.telegram.ui.ActionBar.BaseFragment();
+        viewerFragment.parentActivity = new android.app.Activity();
+        if (!com.exteragram.messenger.plugins.ui.components.PluginFileViewer.openExternally(
+                viewerFragment, viewerText, "viewer-probe.txt")) {
+            throw new AssertionError("File viewer did not delegate to the host FileProvider opener");
+        }
+        if (!com.exteragram.messenger.plugins.ui.components.PluginFileViewer.open(
+                viewerFragment, viewerBinary, "viewer-probe.bin")) {
+            throw new AssertionError("Binary/ZIP file should use the external viewer fallback");
+        }
         if (!java.util.concurrent.ConcurrentHashMap.class.equals(
                 PluginsController.class.getMethod("getEngines").getReturnType())) {
             throw new AssertionError("getEngines must return ConcurrentHashMap");

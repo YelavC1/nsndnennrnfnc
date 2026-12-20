@@ -13,10 +13,6 @@
 package com.exteragram.messenger.plugins.ui.components;
 
 import android.app.Activity;
-import android.content.Context;
-import android.text.TextUtils;
-
-import com.exteragram.messenger.plugins.PluginsConstants;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.BaseFragment;

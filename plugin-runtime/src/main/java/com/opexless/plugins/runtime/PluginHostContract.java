@@ -131,6 +131,9 @@ public final class PluginHostContract {
         requireStaticMethod(missing, AndroidUtilities.class, "openForView",
                 File.class, String.class, String.class, Activity.class,
                 Theme.ResourcesProvider.class, boolean.class);
+        requireMethodReturning(missing, AndroidUtilities.class, "openForView",
+                boolean.class, File.class, String.class, String.class, Activity.class,
+                Theme.ResourcesProvider.class, boolean.class);
         requireMethodReturning(missing, PluginRequirementsView.class,
                 "requirementName", String.class, String.class);
         requireMethodReturning(missing, PluginRequirementsView.class,
