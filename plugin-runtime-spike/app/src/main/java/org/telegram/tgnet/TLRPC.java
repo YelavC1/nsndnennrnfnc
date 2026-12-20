@@ -11,7 +11,7 @@ package org.telegram.tgnet;
 public final class TLRPC {
     private TLRPC() {}
 
-    public static class TL_error {}
+    public static class TL_error extends TLObject {}
     public static class Update {}
     public static class Updates {}
 

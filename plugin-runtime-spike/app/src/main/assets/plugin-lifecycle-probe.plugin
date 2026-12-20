@@ -7,6 +7,7 @@ __min_version__ = "13.4.6"
 __requirements__ = []
 
 from base_plugin import BasePlugin, HookResult, HookStrategy
+from org.telegram.tgnet import TLRPC
 
 
 class LifecycleProbePlugin(BasePlugin):
@@ -25,7 +26,7 @@ class LifecycleProbePlugin(BasePlugin):
         self.set_setting("hook_count", int(self.get_setting("hook_count", 0)) + 1)
         if request_name == "lifecycle_cancel":
             return HookResult(strategy=HookStrategy.CANCEL)
-        return HookResult(strategy=HookStrategy.MODIFY, request=request)
+        return HookResult(strategy=HookStrategy.MODIFY, request=TLRPC.TL_error())
 
     def create_settings(self):
         return [{

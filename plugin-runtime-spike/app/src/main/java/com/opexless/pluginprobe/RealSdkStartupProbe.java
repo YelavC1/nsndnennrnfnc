@@ -14,6 +14,7 @@ import com.opexless.plugins.runtime.PluginRuntimeState;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -226,8 +227,8 @@ public final class RealSdkStartupProbe {
 
         TLObject original = new TLObject();
         TLObject modified = controller.executePreRequestHook("lifecycle_probe", 0, original);
-        if (modified != original) {
-            throw new AssertionError("MODIFY hook did not preserve the returned request object");
+        if (modified == original || !(modified instanceof TLRPC.TL_error)) {
+            throw new AssertionError("MODIFY hook did not replace the request with its returned TLObject");
         }
         TLObject cancelled = controller.executePreRequestHook(
                 "lifecycle_cancel", 0, new TLObject());
