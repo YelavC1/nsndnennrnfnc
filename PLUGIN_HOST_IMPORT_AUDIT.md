@@ -50,6 +50,14 @@ The dependency probe has dedicated shims for these names. The current `PluginHos
 
 `elyxcore._plugin_engine` adds further Telegram surface, including `LocaleController`, `LaunchActivity`, `BaseFragment` and `UItem`, plus `AndroidUtilities`, `MessageObject`, `SendMessagesHelper` and `Utilities`.
 
+## Evidence from the immutable Opexgram APK
+
+The reconstruction inventory for the pinned source APK (SHA-256 `41ecc6080d263efcf3ec9e8f202280767e4bdc2fec879ff2b5f3dcbde4b23451`) records five DEX files and 27,892 classes. Its plugin-specific descriptor scan reports `plugin_class_hits: 0` and `plugin_method_hits: 0`; the identified Opexgram surface lists no ExteraGram plugin classes.
+
+This is strong evidence that the source APK is not already carrying the ExteraGram plugin host. The plugin runtime, its UI/API bridge and the ExteraGram-specific class names must therefore be supplied by Opexless during integration. The Telegram `org.telegram.*` classes are part of the base host, but their exact member descriptors still need to be verified against these five DEX files.
+
+Source records: `reconstruction/reconstruction-summary.json` and `reconstruction/identified-opexgram-surface.md`.
+
 ## Current distinction between production and probe
 
 Present in the `plugin-runtime` source set: the Opexless `PluginsController` facade, plugin descriptor and settings models, Python adapter, ExteraConfig, host bootstrap, hook adapters, watchdog, and a data-only `InstallPluginBottomSheet.PluginInstallParams` contract.
