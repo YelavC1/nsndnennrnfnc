@@ -3,12 +3,22 @@ package com.opexless.pluginprobe;
 import android.content.Context;
 
 import com.exteragram.messenger.ExteraServices;
+import com.exteragram.messenger.plugins.Plugin;
+import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.PythonPluginsEngineAdapter;
+import com.exteragram.messenger.plugins.models.SettingItem;
+import com.exteragram.messenger.plugins.models.SwitchSetting;
 import com.opexless.plugins.runtime.PluginRuntimeState;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -23,6 +33,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class RealSdkStartupProbe {
     private static final String ELYX_ENGINE_ID = "elyx-py";
     private static final String PYTHON_ENGINE_ID = "python";
+    private static final String LIFECYCLE_PLUGIN_ID = "opexless_lifecycle_probe";
+    private static final String TAG = "OPEXLESS_PLUGIN_PROBE";
 
     private RealSdkStartupProbe() {}
 
@@ -69,6 +81,8 @@ public final class RealSdkStartupProbe {
                     + pythonEngine.getRuntime().getSdkVersion());
         }
 
+        verifyPythonPluginLifecycle(context, controller, pythonEngine);
+
         CountDownLatch stopped = new CountDownLatch(1);
         AtomicReference<String> stopError = new AtomicReference<>();
         ExteraServices.stopServices(error -> {
@@ -92,6 +106,150 @@ public final class RealSdkStartupProbe {
         }
         if (pythonEngine.getRuntime().getState() != PluginRuntimeState.STOPPED) {
             throw new AssertionError("Python runtime did not reach STOPPED after __stop__()");
+        }
+        LogMarker.emit("SDK_START_STOP=PASS");
+    }
+
+    private static void verifyPythonPluginLifecycle(
+            Context context,
+            PluginsController controller,
+            PythonPluginsEngineAdapter pythonEngine
+    ) throws Exception {
+        File source = new File(context.getCacheDir(), "plugin-lifecycle-probe.plugin");
+        try (InputStream input = context.getAssets().open("plugin-lifecycle-probe.plugin");
+             FileOutputStream output = new FileOutputStream(source, false)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            output.flush();
+            output.getFD().sync();
+        }
+
+        awaitPluginOperation("install", callback ->
+                pythonEngine.loadPluginFromFile(source.getAbsolutePath(), null, callback, null));
+
+        String installedPath = pythonEngine.getPluginPath(LIFECYCLE_PLUGIN_ID);
+        File installed = installedPath == null ? null : new File(installedPath);
+        if (installed == null || !installed.isFile()) {
+            throw new AssertionError("Installed Python plugin source is missing");
+        }
+        Plugin plugin = controller.plugins.get(LIFECYCLE_PLUGIN_ID);
+        if (plugin == null || !PluginsConstants.PYTHON.equals(plugin.getEngine())) {
+            throw new AssertionError("Installed Python plugin was not registered");
+        }
+        if (plugin.isEnabled() || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Newly installed plugin must remain disabled");
+        }
+
+        awaitPluginOperation("enable", callback ->
+                pythonEngine.setPluginEnabled(LIFECYCLE_PLUGIN_ID, true, callback));
+        if (!plugin.isEnabled() || !controller.isPluginActive(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Plugin did not become active after enable");
+        }
+        if (intSetting(pythonEngine, "load_count") != 1) {
+            throw new AssertionError("on_plugin_load was not called exactly once");
+        }
+
+        List<SettingItem> settings = pythonEngine.loadPluginSettings(LIFECYCLE_PLUGIN_ID);
+        try {
+            if (settings.size() != 1 || !(settings.get(0) instanceof SwitchSetting)) {
+                throw new AssertionError("Python setting model was not converted to SwitchSetting");
+            }
+            SwitchSetting setting = (SwitchSetting) settings.get(0);
+            if (!"probe_enabled".equals(setting.key) || !setting.defaultValue) {
+                throw new AssertionError("Switch setting key/default value was not preserved");
+            }
+        } finally {
+            for (SettingItem item : settings) {
+                if (item != null) item.cleanup();
+            }
+        }
+
+        TLObject original = new TLObject();
+        TLObject modified = controller.executePreRequestHook("lifecycle_probe", 0, original);
+        if (modified != original) {
+            throw new AssertionError("MODIFY hook did not preserve the returned request object");
+        }
+        TLObject cancelled = controller.executePreRequestHook(
+                "lifecycle_cancel", 0, new TLObject());
+        if (cancelled != null) {
+            throw new AssertionError("CANCEL hook did not cancel the request");
+        }
+        if (intSetting(pythonEngine, "hook_count") != 2) {
+            throw new AssertionError("Pre-request hook callbacks were not both executed");
+        }
+
+        controller.executeOnAppEvent(PluginsConstants.APP_RESUME);
+        Object lastEvent = pythonEngine.getPluginSetting(
+                LIFECYCLE_PLUGIN_ID, "last_event", "");
+        if (!PluginsConstants.APP_RESUME.equals(String.valueOf(lastEvent))) {
+            throw new AssertionError("App resume event was not delivered to the plugin");
+        }
+
+        awaitPluginOperation("disable", callback ->
+                pythonEngine.setPluginEnabled(LIFECYCLE_PLUGIN_ID, false, callback));
+        if (plugin.isEnabled() || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0) {
+            throw new AssertionError("Disable did not deactivate the plugin and remove its hooks");
+        }
+        if (intSetting(pythonEngine, "unload_count") != 1) {
+            throw new AssertionError("on_plugin_unload was not called on disable");
+        }
+
+        awaitPluginOperation("re-enable", callback ->
+                pythonEngine.setPluginEnabled(LIFECYCLE_PLUGIN_ID, true, callback));
+        if (!plugin.isEnabled() || !controller.isPluginActive(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Plugin did not become active after re-enable");
+        }
+        if (intSetting(pythonEngine, "load_count") != 2
+                || intSetting(pythonEngine, "unload_count") != 1
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 2) {
+            throw new AssertionError("Re-enable did not create a clean second plugin lifecycle");
+        }
+
+        awaitPluginOperation("delete", callback ->
+                pythonEngine.deletePlugin(LIFECYCLE_PLUGIN_ID, callback));
+        if (installed.exists() || controller.plugins.containsKey(LIFECYCLE_PLUGIN_ID)
+                || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0) {
+            throw new AssertionError("Delete left an installed file, descriptor or hook behind");
+        }
+        LogMarker.emit("PLUGIN_LIFECYCLE=PASS");
+    }
+
+    private static int intSetting(PythonPluginsEngineAdapter engine, String key) {
+        Object value = engine.getPluginSetting(LIFECYCLE_PLUGIN_ID, key, 0);
+        if (!(value instanceof Number)) {
+            throw new AssertionError("Plugin setting " + key + " is not numeric: " + value);
+        }
+        return ((Number) value).intValue();
+    }
+
+    private static void awaitPluginOperation(String name, PluginOperation operation) throws Exception {
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicReference<String> error = new AtomicReference<>();
+        operation.start(value -> {
+            error.set(value);
+            completed.countDown();
+        });
+        if (!completed.await(90, TimeUnit.SECONDS)) {
+            throw new AssertionError("Plugin " + name + " operation timed out");
+        }
+        if (error.get() != null) {
+            throw new AssertionError("Plugin " + name + " operation failed: " + error.get());
+        }
+    }
+
+    private interface PluginOperation {
+        void start(Utilities.Callback<String> callback);
+    }
+
+    private static final class LogMarker {
+        private LogMarker() {}
+        static void emit(String marker) {
+            android.util.Log.i(TAG, marker);
         }
     }
 }

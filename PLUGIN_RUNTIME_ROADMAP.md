@@ -28,14 +28,17 @@
 - [x] An ExteraGram-shaped Java host facade/controller, engine adapter, basic hook ownership/cleanup registry, basic settings persistence and watchdog scaffolding exist under `plugin-runtime/src/main/java`.
 - [x] The Python adapter has been made compile-clean in the disposable Gradle probe after fixing missing imports.
 - [x] A fail-closed bootstrap test exists: an incomplete host must prevent SDK startup and trigger rollback.
+- [x] The Python adapter now has source-level implementations for `.plugin` staging/activation with backup and rollback, discovery, enable/disable/delete, plugin settings, app events, five hook adapters and Python module collision checks. This is implementation status, not runtime acceptance.
 - [x] The disposable probe has test-only Telegram shims for SDK import-time references. These are explicitly isolated from production code.
 
 ### In progress / not yet proven
 
-- [ ] The newest CI run `50618403458` is testing the probe after the native-bridge detection fix. Python tests, Android dependency installation, Gradle APK build and KVM setup have passed; the Android emulator smoke test is currently running.
-- [ ] Real upstream `_sdk_version.__start__()` / `__stop__()` on native ARM64 is not yet a passing gate. The earlier x86_64 emulator tried to initialize ShadowHook through ARM translation and failed; that is an environment mismatch, not evidence that native ARM64 works.
-- [ ] A strict `PluginHostContract` now checks required controller/engine method signatures, public fields, `ExteraConfig` flags and the patched `BuildVars.BUILD_VERSION` before SDK startup; the current CI probe is validating this against test shims. This is a contract gate, not yet a complete production host bridge backed by real Telegram DEX behavior.
-- [ ] The Python engine adapter still contains explicit placeholders for installed-plugin activation, deletion, installation UI, settings UI, events and actual hook results. A compile pass is not plugin compatibility.
+- [x] CI run `50621763451` completed the x86_64 Android probe with `RESULT=PASS`, `PLUGIN_HOST_CONTRACT=PASS`, Python hook adapter and host registry checks passing, and SDK version `1.4.6.5`. Native hooks were correctly skipped under `libndk_translation.so`.
+- [ ] The native ARM64 job in `50621763451` did not reach Android boot: GitHub's macOS ARM runner rejected HVF (`HV_UNSUPPORTED`) and the emulator exited before registering with ADB. No ARM64 SDK or hook result was obtained.
+- [ ] The ARM64 smoke script now requests the emulator's TCG software path (`ANDROID_I_WANT_MY_TCG=yes`, `-accel off`, `-feature -HVF`) and uses bounded ADB/process/boot checks. A new run is pending; this remains an infrastructure-sensitive proof.
+- [ ] A real Python lifecycle fixture is being added to the ARM64 probe to exercise install, enable, settings conversion, request-hook MODIFY/CANCEL, app-resume events, disable, re-enable and delete. The result is pending CI and is not yet an accepted lifecycle gate.
+- [ ] The strict `PluginHostContract` checks controller/engine method signatures, public fields, `ExteraConfig` flags and patched `BuildVars.BUILD_VERSION` against the disposable probe host. This is not a production host report backed by real Telegram DEX behavior.
+- [ ] Remaining adapter/UI gaps include install confirmation (`showInstallDialog`), settings routing (`openPluginSettings/openPluginSetting`), external-app actions, custom setting types and dependency requirements installation.
 
 ## Release gates and implementation sequence
 
@@ -75,7 +78,7 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 
 ### Gate 3 — Plugin engine registry and complete lifecycle
 
-**Status: controller scaffolding exists; actual Python plugin lifecycle is not implemented.**
+**Status: Python install/lifecycle implementation exists in source; end-to-end runtime acceptance is pending.**
 
 1. Port the upstream `PluginsEngine` contract and registry semantics for Python and Elyx engines.
 2. Implement discovery/indexing of installed plugin files and metadata; reject duplicate IDs and invalid/corrupt packages deterministically.
@@ -89,7 +92,7 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 
 ### Gate 4 — Hook, event and app integration
 
-**Status: ownership/cleanup registry and host hook anchors exist; engine dispatch is mostly pass-through.**
+**Status: Python hook adapters and controller dispatch exist in source; production Telegram DEX insertion and end-to-end native verification remain open.**
 
 1. Implement Python-to-Java adapters for pre-request, post-request, single-update, updates-container and send-message hooks.
 2. Wire hooks to the audited Smali/DEX insertion points in the existing Telegram host.
@@ -102,7 +105,7 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 
 ### Gate 5 — Settings, installation pipeline and resilience
 
-**Status: partial scaffolding.**
+**Status: atomic source installation and common settings/event paths exist; security, requirements and crash-resilience gates remain.**
 
 1. Port upstream metadata parsing and validate app/SDK version compatibility.
 2. Implement archive inspection and install analysis before any files are activated: path traversal, duplicate paths, size/count/ratio limits, malformed metadata, unsafe requirements and unsupported native code.

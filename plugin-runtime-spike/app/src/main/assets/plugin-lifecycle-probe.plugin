@@ -1,0 +1,36 @@
+__id__ = "opexless_lifecycle_probe"
+__name__ = "Opexless Lifecycle Probe"
+__description__ = "Exercises Python plugin install, lifecycle, hooks and SDK settings."
+__author__ = "Opexless CI"
+__version__ = "1.0.0"
+__min_version__ = "13.4.6"
+__requirements__ = []
+
+from base_plugin import BasePlugin, HookResult, HookStrategy
+
+
+class LifecycleProbePlugin(BasePlugin):
+    def on_plugin_load(self):
+        self.set_setting("load_count", int(self.get_setting("load_count", 0)) + 1)
+        self.add_hook("lifecycle_probe")
+        self.add_hook("lifecycle_cancel")
+
+    def on_plugin_unload(self):
+        self.set_setting("unload_count", int(self.get_setting("unload_count", 0)) + 1)
+
+    def on_app_event(self, event_type):
+        self.set_setting("last_event", event_type.value)
+
+    def pre_request_hook(self, request_name, account, request):
+        self.set_setting("hook_count", int(self.get_setting("hook_count", 0)) + 1)
+        if request_name == "lifecycle_cancel":
+            return HookResult(strategy=HookStrategy.CANCEL)
+        return HookResult(strategy=HookStrategy.MODIFY, request=request)
+
+    def create_settings(self):
+        return [{
+            "type": "switch",
+            "key": "probe_enabled",
+            "text": "Probe setting",
+            "default": True,
+        }]
