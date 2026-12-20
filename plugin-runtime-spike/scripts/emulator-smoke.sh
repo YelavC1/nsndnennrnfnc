@@ -41,4 +41,14 @@ if ! grep -Fq "RESULT=PASS" "$LOG_DIR/emulator-smoke.log"; then
   exit 1
 fi
 
+if ! grep -Eq "NATIVE_HOOK_STARTUP=(PASS|SKIP_UNSUPPORTED_ABI)" "$LOG_DIR/emulator-smoke.log"; then
+  adb logcat -d -b all > "$LOG_DIR/runtime-failure-logcat.txt" || true
+  echo "Probe did not report the native-hook test status." >&2
+  exit 1
+fi
+
+if grep -Fq "NATIVE_HOOK_STARTUP=SKIP_UNSUPPORTED_ABI" "$LOG_DIR/emulator-smoke.log"; then
+  echo "::notice::Native hook startup was skipped because this x86 emulator uses ARM translation; test it only on a native ARM64 runtime."
+fi
+
 echo "Android Python / ExteraGram SDK probe passed."
