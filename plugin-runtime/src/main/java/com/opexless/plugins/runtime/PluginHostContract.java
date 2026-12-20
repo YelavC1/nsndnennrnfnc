@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 
 import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -12,6 +13,7 @@ import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.models.CustomSetting;
 import com.exteragram.messenger.plugins.pip.PipController;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
+import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate;
 import com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo;
 import com.exteragram.messenger.plugins.utils.ClassProxy;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
@@ -94,6 +96,14 @@ public final class PluginHostContract {
         requireClass(missing, "com.exteragram.messenger.plugins.ui.PluginsActivity");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.PluginsInfoActivity");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginCellDelegate");
+        requireMethod(missing, PluginCellDelegate.class, "sharePlugin");
+        requireMethod(missing, PluginCellDelegate.class, "openInExternalApp");
+        requireMethod(missing, PluginCellDelegate.class, "deletePlugin");
+        requireMethod(missing, PluginCellDelegate.class, "togglePlugin", View.class);
+        requireMethod(missing, PluginCellDelegate.class, "openPluginSettings");
+        requireMethod(missing, PluginCellDelegate.class, "pinPlugin", View.class);
+        requireMethodReturning(missing, PluginCellDelegate.class,
+                "canOpenInExternalApp", boolean.class);
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginFileViewer");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginRequirementsView");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo");

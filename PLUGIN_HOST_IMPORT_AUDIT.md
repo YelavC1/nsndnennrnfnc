@@ -20,12 +20,12 @@ The pinned `elyxcore._plugin_engine` imports the following ExteraGram UI surface
 | `plugins.ui.PluginsActivity` | `third_party/exteragram-reference/.../plugins/ui/PluginsActivity.kt` | Not ported |
 | `plugins.ui.PluginsInfoActivity` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.InstallPluginBottomSheet` | `third_party/exteragram-reference/.../components/InstallPluginBottomSheet.kt` | `PluginInstallParams` data contract includes the Elyx-populated fields; no confirmation UI |
-| `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Not ported; probe-only stub |
+| `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Exact Java interface ported under production runtime; manager actions are supplied by the future screen delegate |
 | `plugins.ui.components.PluginFileViewer` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.PluginRequirementsView` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Opexless compatibility data model with state constants, fields and `isSatisfied()` accessor |
 
-The probe currently supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginCellDelegate`, `PluginFileViewer` and `PluginRequirementsView`. Those shims only satisfy import-time class resolution. They do not implement screen behavior, external file viewing, dependency prompts or settings callbacks.
+The probe still supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginFileViewer` and `PluginRequirementsView`. `PluginCellDelegate` is no longer a probe shim: its exact upstream method contract is now a production Java interface and is checked reflectively by `PluginHostContract`. The interface itself does not implement screen behavior or perform those actions.
 
 `RequiredPluginInfo` and the mutable fields of `InstallPluginBottomSheet.PluginInstallParams` now exist as production data contracts for the pinned Elyx SDK. `RequiredPluginInfo` exposes the `id`, version/download/name/state fields and the state constants; `PluginInstallParams` exposes `iconDrawable`, `requiredPlugins`, `bundledPackages`, `blockedTitle` and `blockedSubtitle`. This does not implement the install confirmation UI, plugin-requirement resolution or version policy; those remain separate work.
 
