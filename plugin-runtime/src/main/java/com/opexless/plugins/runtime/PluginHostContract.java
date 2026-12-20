@@ -1,6 +1,7 @@
 package com.opexless.plugins.runtime;
 
 import com.exteragram.messenger.ExteraConfig;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -15,6 +16,7 @@ import com.exteragram.messenger.plugins.pip.PipController;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate;
 import com.exteragram.messenger.plugins.ui.components.PluginRequirementsView;
+import com.exteragram.messenger.plugins.ui.components.PluginFileViewer;
 import com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo;
 import com.exteragram.messenger.plugins.utils.ClassProxy;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
@@ -22,6 +24,7 @@ import com.exteragram.messenger.utils.AppUtils;
 import com.exteragram.messenger.utils.IntentsController;
 
 import org.telegram.messenger.AccountInstance;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.MessageObject;
@@ -114,6 +117,20 @@ public final class PluginHostContract {
         requireMethod(missing, PluginRequirementsView.class, "setRequirements", List.class);
         requireStaticMethod(missing, PluginRequirementsView.class, "requirementName", String.class);
         requireStaticMethod(missing, PluginRequirementsView.class, "requirementUrl", String.class);
+        requireStaticMethod(missing, PluginFileViewer.class, "canOpen", File.class);
+        requireStaticMethod(missing, PluginFileViewer.class,
+                "openExternally", BaseFragment.class, File.class, String.class);
+        requireStaticMethod(missing, PluginFileViewer.class,
+                "open", BaseFragment.class, File.class, String.class);
+        requireMethodReturning(missing, PluginFileViewer.class, "canOpen",
+                boolean.class, File.class);
+        requireMethodReturning(missing, PluginFileViewer.class, "openExternally",
+                boolean.class, BaseFragment.class, File.class, String.class);
+        requireMethodReturning(missing, PluginFileViewer.class, "open",
+                boolean.class, BaseFragment.class, File.class, String.class);
+        requireStaticMethod(missing, AndroidUtilities.class, "openForView",
+                File.class, String.class, String.class, Activity.class,
+                Theme.ResourcesProvider.class, boolean.class);
         requireMethodReturning(missing, PluginRequirementsView.class,
                 "requirementName", String.class, String.class);
         requireMethodReturning(missing, PluginRequirementsView.class,

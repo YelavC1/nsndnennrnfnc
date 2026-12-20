@@ -16,6 +16,7 @@ Opexless will port the installed-plugin manager and local-file install/settings 
 | `InstallPluginBottomSheet.PluginInstallParams` | Data-only contract, including all fields assigned by Elyx InstallAlert; no confirmation UI. |
 | `RequiredPluginInfo` | Data model with states and `isSatisfied` accessors; no requirement UI or resolver. |
 | `PluginRequirementsView` | Production Java wrapping chip view, requirement-name parsing and safe PyPI links; contract and view behavior covered by x86 probe. |
+| `PluginFileViewer` | Production Java implementation of `canOpen`, `openExternally` and `open`; uses host `AndroidUtilities.openForView`, with the in-app Markdown preview deferred. |
 | Setting model classes | Core models exist: switch, selector, text, input/edit-text, header, divider and custom. |
 | `PluginsController` | Registry, state, settings, app events and lifecycle facade exists in source. |
 | `PythonPluginsEngineAdapter` | Source-level engine lifecycle and Python hook adapters exist. |
@@ -65,7 +66,7 @@ The compact reference snapshot in this repository omits these UI files, but they
 - [`PluginFileViewer.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginFileViewer.kt)
 - [`PluginRequirementsView.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginRequirementsView.kt)
 
-The probe still has test-only stubs for unresolved production names (`PluginsActivity`, `PluginSettingsActivity`, `PluginsInfoActivity`, and `PluginFileViewer`); they are not real UI implementations. `PluginRequirementsView` is now ported as a real production component rather than a test shim. `PluginsInfoActivity` is more than an import-only name: Elyx hooks `fillItems(ArrayList, UniversalAdapter)` and `onClick(UItem, View, int, float, float)`, and reads nested `PreferenceItem.getEntries()` to place its "Elyx / Install from file" section. Its upstream page is a global engine-settings screen with Developer mode, Compact view, Safe mode, unknown-source policy, static analysis and Python SDK options. It also includes analyzer/updater and trusted-catalog actions that must be omitted or redesigned for Opexless.
+The probe still has test-only stubs for unresolved production names (`PluginsActivity`, `PluginSettingsActivity`, `PluginsInfoActivity`); they are not real UI implementations. `PluginRequirementsView` and `PluginFileViewer` are now production components rather than test shims. `PluginsInfoActivity` is more than an import-only name: Elyx hooks `fillItems(ArrayList, UniversalAdapter)` and `onClick(UItem, View, int, float, float)`, and reads nested `PreferenceItem.getEntries()` to place its "Elyx / Install from file" section. Its upstream page is a global engine-settings screen with Developer mode, Compact view, Safe mode, unknown-source policy, static analysis and Python SDK options. It also includes analyzer/updater and trusted-catalog actions that must be omitted or redesigned for Opexless.
 
 ## Upstream revision verification
 

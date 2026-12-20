@@ -104,6 +104,25 @@ public final class HostApiContractProbe {
                 || requirementsView.getVisibility() != android.view.View.GONE) {
             throw new AssertionError("Empty requirements did not clear/hide the view");
         }
+
+        java.io.File viewerText = new java.io.File(context.getCacheDir(), "viewer-probe.txt");
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(viewerText)) {
+            output.write("ordinary plugin source".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        if (!com.exteragram.messenger.plugins.ui.components.PluginFileViewer.canOpen(viewerText)) {
+            throw new AssertionError("Plain-text plugin source should be eligible for preview");
+        }
+        java.io.File viewerBinary = new java.io.File(context.getCacheDir(), "viewer-probe.bin");
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(viewerBinary)) {
+            output.write(new byte[] {0x50, 0x4b, 0x03, 0x04, 0x00});
+        }
+        if (com.exteragram.messenger.plugins.ui.components.PluginFileViewer.canOpen(viewerBinary)) {
+            throw new AssertionError("Binary/ZIP plugin source must not be treated as plain text");
+        }
+        if (com.exteragram.messenger.plugins.ui.components.PluginFileViewer.openExternally(
+                null, viewerText, "viewer-probe.txt")) {
+            throw new AssertionError("File viewer must fail safely without a host Activity");
+        }
         if (!java.util.concurrent.ConcurrentHashMap.class.equals(
                 PluginsController.class.getMethod("getEngines").getReturnType())) {
             throw new AssertionError("getEngines must return ConcurrentHashMap");

@@ -1,4 +1,9 @@
 package org.telegram.ui.ActionBar;
 
-/** Test-only type placeholder for Python SDK import validation. */
-public class BaseFragment {}
+import android.app.Activity;
+
+/** Test-only BaseFragment contract subset used by the plugin file-viewer probe. */
+public class BaseFragment {
+    public Activity getParentActivity() { return null; }
+    public Theme.ResourcesProvider getResourceProvider() { return null; }
+}

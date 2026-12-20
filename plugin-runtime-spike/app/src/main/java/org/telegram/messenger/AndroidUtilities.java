@@ -15,4 +15,13 @@ public final class AndroidUtilities {
     public static void cancelRunOnUIThread(Runnable runnable) { HANDLER.removeCallbacks(runnable); }
     public static boolean addToClipboard(CharSequence text) { return false; }
     public static void updateViewVisibilityAnimated(View view, boolean visible) {}
+    public static boolean openForView(
+            java.io.File file,
+            String fileName,
+            String mimeType,
+            android.app.Activity activity,
+            org.telegram.ui.ActionBar.Theme.ResourcesProvider resourcesProvider,
+            boolean restrict) {
+        return file != null && file.isFile() && activity != null;
+    }
 }
