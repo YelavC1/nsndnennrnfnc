@@ -6,6 +6,9 @@ import android.content.SharedPreferences;
 import com.opexless.plugins.runtime.PluginHostBootstrap;
 import com.opexless.plugins.runtime.PluginMetadata;
 import com.opexless.plugins.runtime.PythonPluginsEngine;
+import com.exteragram.messenger.plugins.hooks.PluginsHooks;
+import com.exteragram.messenger.plugins.models.SettingItem;
+import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
