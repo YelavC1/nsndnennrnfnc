@@ -77,6 +77,33 @@ public final class HostApiContractProbe {
                 || localParams.blockedSubtitle == null) {
             throw new AssertionError("Elyx install parameter data fields are incomplete");
         }
+
+        if (!"requests[security,tests]".equals(
+                com.exteragram.messenger.plugins.ui.components.PluginRequirementsView
+                        .requirementName("  requests[security,tests] >= 2.0 "))) {
+            throw new AssertionError("Requirement extras parsing did not preserve the package specifier");
+        }
+        if (!"https://pypi.org/project/requests/".equals(
+                com.exteragram.messenger.plugins.ui.components.PluginRequirementsView
+                        .requirementUrl("requests[security] >= 2.0"))) {
+            throw new AssertionError("Requirement name did not map to the canonical PyPI URL");
+        }
+        if (com.exteragram.messenger.plugins.ui.components.PluginRequirementsView
+                .requirementUrl("git+https://example.invalid/repo.git") != null) {
+            throw new AssertionError("Direct/VCS requirements must not be opened as PyPI links");
+        }
+        com.exteragram.messenger.plugins.ui.components.PluginRequirementsView requirementsView =
+                new com.exteragram.messenger.plugins.ui.components.PluginRequirementsView(context);
+        requirementsView.setRequirements(java.util.Arrays.asList("requests", "Pillow>=10"));
+        if (requirementsView.getChildCount() != 2
+                || requirementsView.getVisibility() != android.view.View.VISIBLE) {
+            throw new AssertionError("Requirements chips were not created");
+        }
+        requirementsView.setRequirements(java.util.Collections.emptyList());
+        if (requirementsView.getChildCount() != 0
+                || requirementsView.getVisibility() != android.view.View.GONE) {
+            throw new AssertionError("Empty requirements did not clear/hide the view");
+        }
         if (!java.util.concurrent.ConcurrentHashMap.class.equals(
                 PluginsController.class.getMethod("getEngines").getReturnType())) {
             throw new AssertionError("getEngines must return ConcurrentHashMap");

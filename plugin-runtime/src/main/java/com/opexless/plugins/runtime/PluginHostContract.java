@@ -14,6 +14,7 @@ import com.exteragram.messenger.plugins.models.CustomSetting;
 import com.exteragram.messenger.plugins.pip.PipController;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate;
+import com.exteragram.messenger.plugins.ui.components.PluginRequirementsView;
 import com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo;
 import com.exteragram.messenger.plugins.utils.ClassProxy;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
@@ -106,6 +107,16 @@ public final class PluginHostContract {
                 "canOpenInExternalApp", boolean.class);
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginFileViewer");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginRequirementsView");
+        requireConstructor(missing, PluginRequirementsView.class, Context.class);
+        requireConstructor(missing, PluginRequirementsView.class,
+                Context.class, Theme.ResourcesProvider.class);
+        requireMethod(missing, PluginRequirementsView.class, "setRequirements", List.class);
+        requireStaticMethod(missing, PluginRequirementsView.class, "requirementName", String.class);
+        requireStaticMethod(missing, PluginRequirementsView.class, "requirementUrl", String.class);
+        requireMethodReturning(missing, PluginRequirementsView.class,
+                "requirementName", String.class, String.class);
+        requireMethodReturning(missing, PluginRequirementsView.class,
+                "requirementUrl", String.class, String.class);
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo");
         requireConstructor(missing, RequiredPluginInfo.class, String.class);
         requireField(missing, RequiredPluginInfo.class, "id", String.class);
