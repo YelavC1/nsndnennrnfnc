@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
                 verifyPythonHookAdapterContracts();
 
                 verifyProductionHostRegistry();
-                HostApiContractProbe.verify(getApplicationContext());
+                HostApiContractProbe.verify(getApplicationContext(), this);
                 java.util.List<String> missingHostCapabilities = PluginHostContract.findMissingCapabilities();
                 if (!missingHostCapabilities.isEmpty()) {
                     throw new AssertionError("Production host contract is incomplete: " + missingHostCapabilities);

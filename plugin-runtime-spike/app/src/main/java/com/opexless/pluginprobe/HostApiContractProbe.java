@@ -1,5 +1,6 @@
 package com.opexless.pluginprobe;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -18,7 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class HostApiContractProbe {
     private HostApiContractProbe() {}
 
-    public static void verify(Context context) throws Exception {
+    public static void verify(Context context, Activity hostActivity) throws Exception {
+        if (hostActivity == null) throw new AssertionError("Host Activity is required for file-viewer checks");
         Class<?> engineType = Class.forName(
                 "com.exteragram.messenger.plugins.PluginsController$PluginsEngine");
         String[] required = {
@@ -125,7 +127,7 @@ public final class HostApiContractProbe {
         }
         org.telegram.ui.ActionBar.BaseFragment viewerFragment =
                 new org.telegram.ui.ActionBar.BaseFragment();
-        viewerFragment.parentActivity = new android.app.Activity();
+        viewerFragment.parentActivity = hostActivity;
         if (!com.exteragram.messenger.plugins.ui.components.PluginFileViewer.openExternally(
                 viewerFragment, viewerText, "viewer-probe.txt")) {
             throw new AssertionError("File viewer did not delegate to the host FileProvider opener");
