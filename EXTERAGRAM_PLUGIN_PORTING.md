@@ -443,3 +443,8 @@ The module is not yet merged into the primary APK. The current Apktool-only rebr
 6. Establish a reproducible DEX merge or source-rebuild path before integrating the new classes into the primary `com.opexless.dev` APK. Keep the original APK and its DEX inventory immutable until that path is independently validated.
 
 The currently compiled skeleton is a bootstrap boundary, not a finished plugin manager or a claim of full ExteraGram compatibility.
+
+
+## 15. Canonical release roadmap (2026-12-20)
+
+The end-to-end implementation and release sequence is now maintained in [PLUGIN_RUNTIME_ROADMAP.md](./PLUGIN_RUNTIME_ROADMAP.md). Use that file as the source of truth for milestone status, acceptance criteria, release gates and completion estimates. This document remains the detailed upstream/host porting reference; older status text above is historical and must not override the canonical roadmap.
