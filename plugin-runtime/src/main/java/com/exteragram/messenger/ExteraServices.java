@@ -2,6 +2,9 @@ package com.exteragram.messenger;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
 import com.chaquo.python.Python;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -26,8 +29,12 @@ import java.util.Map;
  * calls the same method to verify the SDK/controller lifecycle.
  */
 public final class ExteraServices {
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final long ELYX_REGISTRATION_TIMEOUT_MS = 5_000L;
+
     private static volatile PythonPluginsEngineAdapter pythonEngine;
     private static volatile boolean started;
+    private static volatile int startupGeneration;
 
     private ExteraServices() {}
 
@@ -78,20 +85,75 @@ public final class ExteraServices {
             pythonEngine = adapter;
             // ElyxEngine resolves this exact entry in its constructor during __start__().
             PluginsController.registerEngine(PluginsConstants.PYTHON, adapter);
-            controller.init(() -> {
-                Map<String, String> errors = controller.getEngineInitializationErrors();
-                boolean success = controller.isInitialized() && errors.isEmpty()
-                        && controller.getEngines().containsKey("elyx-py");
-                started = success;
-                if (callback != null) callback.run(success ? null : "Plugin engine startup failed: " + errors);
-            });
+            final int generation = ++startupGeneration;
+            final long startedAt = SystemClock.elapsedRealtime();
+            controller.init(() -> MAIN_HANDLER.post(() ->
+                    completeStartupWhenElyxIsRegistered(
+                            controller, callback, generation, startedAt
+                    )
+            ));
         } catch (Throwable error) {
             started = false;
             if (callback != null) callback.run(error.getClass().getName() + ": " + error.getMessage());
         }
     }
 
+    private static void completeStartupWhenElyxIsRegistered(
+            PluginsController controller,
+            Utilities.Callback<String> callback,
+            int generation,
+            long startedAt
+    ) {
+        if (generation != startupGeneration) return;
+
+        Map<String, String> errors = controller.getEngineInitializationErrors();
+        if (!errors.isEmpty()) {
+            failStartup(controller, callback, generation,
+                    "Plugin engine startup failed: " + errors);
+            return;
+        }
+
+        if (controller.isInitialized()
+                && controller.getEngines().containsKey("elyx-py")) {
+            started = true;
+            if (callback != null) callback.run(null);
+            return;
+        }
+
+        if (SystemClock.elapsedRealtime() - startedAt >= ELYX_REGISTRATION_TIMEOUT_MS) {
+            failStartup(controller, callback, generation,
+                    "Elyx engine did not register after Python SDK startup.");
+            return;
+        }
+
+        // ElyxCore schedules its Java engine registration after PluginsController
+        // reaches initialized state. Wait for that asynchronous hand-off rather
+        // than reporting a false startup failure from the Python engine callback.
+        MAIN_HANDLER.postDelayed(() ->
+                completeStartupWhenElyxIsRegistered(controller, callback, generation, startedAt),
+                50L
+        );
+    }
+
+    private static void failStartup(
+            PluginsController controller,
+            Utilities.Callback<String> callback,
+            int generation,
+            String message
+    ) {
+        if (generation != startupGeneration) return;
+        controller.shutdown(() -> {
+            if (generation != startupGeneration) return;
+            started = false;
+            ExteraConfig.setPluginsEngine(false);
+            pythonEngine = null;
+            if (callback != null) callback.run(message);
+        });
+    }
+
     public static void stopServices(Utilities.Callback<String> callback) {
+        startupGeneration++;
+        started = false;
         PluginsController.getInstance().shutdown(() -> {
             started = false;
             ExteraConfig.setPluginsEngine(false);
