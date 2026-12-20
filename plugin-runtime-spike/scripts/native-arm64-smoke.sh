@@ -18,15 +18,23 @@ test -s "$APK"
 
 export ANDROID_HOME="$SDK_ROOT"
 export ANDROID_SDK_ROOT="$SDK_ROOT"
+# GitHub macOS ARM runners do not expose nested Hypervisor.framework.
+# Force the Android emulator's software CPU path and explicitly disable HVF.
+# This still boots an ARM64 Android guest with no Android native-bridge layer.
+export ANDROID_I_WANT_MY_TCG=yes
 
 {
   echo "host_arch=$(uname -m)"
+  echo "hv_support=$(sysctl -n kern.hv_support 2>/dev/null || echo unknown)"
   echo "emulator_binary=$EMULATOR"
+  echo "cpu_mode=TCG (software ARM64 guest execution; HVF disabled)"
   echo "apk_sha256=$(shasum -a 256 "$APK" | awk '{print $1}')"
 } | tee "$LOG_DIR/host-info.txt"
 
+"$ADB" start-server >/dev/null
 "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect -camera-back none -camera-front none \
+  -accel off -feature -HVF -gpu swiftshader_indirect -cores 4 -memory 2048 \
+  -camera-back none -camera-front none \
   > "$LOG_DIR/emulator.log" 2>&1 &
 EMULATOR_PID=$!
 cleanup() {
@@ -34,24 +42,42 @@ cleanup() {
 }
 trap cleanup EXIT
 
+DEVICE_READY=""
 for i in $(seq 1 180); do
-  if "$ADB" devices | grep -q "^$DEVICE[[:space:]]"; then
+  STATE="$("$ADB" -s "$DEVICE" get-state 2>/dev/null || true)"
+  if [[ "$STATE" == "device" ]]; then
+    DEVICE_READY=1
     break
+  fi
+  if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    cp "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-start-failure.log"
+    echo "ARM64 emulator exited before registering with ADB." >&2
+    exit 1
   fi
   sleep 2
 done
 "$ADB" devices | tee "$LOG_DIR/adb-devices.txt"
-"$ADB" -s "$DEVICE" wait-for-device
+if [[ -z "$DEVICE_READY" ]]; then
+  cp "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-adb-timeout.log"
+  echo "ARM64 emulator did not register with ADB within 6 minutes." >&2
+  exit 1
+fi
 
 BOOTED=""
-for i in $(seq 1 180); do
-  BOOTED="$("$ADB" -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+for i in $(seq 1 900); do
+  BOOTED="$("$ADB" -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
   if [[ "$BOOTED" == "1" ]]; then break; fi
+  if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    cp "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-boot-failure.log"
+    echo "ARM64 emulator exited during Android boot." >&2
+    exit 1
+  fi
   sleep 2
 done
 if [[ "$BOOTED" != "1" ]]; then
+  "$ADB" -s "$DEVICE" logcat -d -b all > "$LOG_DIR/boot-timeout-logcat.txt" 2>&1 || true
   cp "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-boot-timeout.log"
-  echo "ARM64 emulator failed to complete boot." >&2
+  echo "ARM64 emulator failed to complete boot within 30 minutes." >&2
   exit 1
 fi
 
@@ -65,10 +91,10 @@ NATIVE_BRIDGE="$("$ADB" -s "$DEVICE" shell getprop ro.dalvik.vm.native.bridge | 
 
 case "$DEVICE_ABIS" in
   arm64-v8a*) ;;
-  *) echo "Expected native ARM64 guest, got ABI list: $DEVICE_ABIS" >&2; exit 1 ;;
+  *) echo "Expected ARM64 guest, got ABI list: $DEVICE_ABIS" >&2; exit 1 ;;
 esac
 if [[ -n "$NATIVE_BRIDGE" && "$NATIVE_BRIDGE" != "0" ]]; then
-  echo "Unexpected translated native bridge inside ARM64 guest: $NATIVE_BRIDGE" >&2
+  echo "Unexpected Android native bridge in ARM64 guest: $NATIVE_BRIDGE" >&2
   exit 1
 fi
 
@@ -89,7 +115,7 @@ done
 
 if [[ -z "$FOUND" ]]; then
   "$ADB" -s "$DEVICE" logcat -d -b all > "$LOG_DIR/runtime-timeout-logcat.txt" || true
-  echo "Native ARM64 probe did not emit a result marker." >&2
+  echo "ARM64 probe did not emit a result marker within 3 minutes." >&2
   exit 1
 fi
 
@@ -106,4 +132,4 @@ if ! grep -Fq "NATIVE_HOOK_STARTUP=PASS" "$LOG_DIR/emulator-smoke.log"; then
 fi
 
 cat "$LOG_DIR/emulator-smoke.log"
-echo "Native ARM64 ExteraGram SDK startup and shutdown passed."
+echo "ARM64 ExteraGram SDK startup and shutdown passed."
