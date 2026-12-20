@@ -11,6 +11,7 @@ import com.exteragram.messenger.plugins.hooks.PluginsHooks;
 import com.exteragram.messenger.plugins.models.CustomSetting;
 import com.exteragram.messenger.plugins.pip.PipController;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
+import com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo;
 import com.exteragram.messenger.plugins.utils.ClassProxy;
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog;
 import com.exteragram.messenger.utils.AppUtils;
@@ -95,6 +96,18 @@ public final class PluginHostContract {
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginFileViewer");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginRequirementsView");
         requireClass(missing, "com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo");
+        requireConstructor(missing, RequiredPluginInfo.class, String.class);
+        requireField(missing, RequiredPluginInfo.class, "id", String.class);
+        requireField(missing, RequiredPluginInfo.class, "requiredVersion", String.class);
+        requireField(missing, RequiredPluginInfo.class, "downloadUrl", String.class);
+        requireField(missing, RequiredPluginInfo.class, "name", String.class);
+        requireField(missing, RequiredPluginInfo.class, "currentVersion", String.class);
+        requireField(missing, RequiredPluginInfo.class, "state", int.class);
+        requireStaticField(missing, RequiredPluginInfo.class, "STATE_SATISFIED", int.class);
+        requireStaticField(missing, RequiredPluginInfo.class, "STATE_MISSING", int.class);
+        requireStaticField(missing, RequiredPluginInfo.class, "STATE_DISABLED", int.class);
+        requireStaticField(missing, RequiredPluginInfo.class, "STATE_OUTDATED", int.class);
+        requireMethodReturning(missing, RequiredPluginInfo.class, "isSatisfied", boolean.class);
 
         requireStaticField(missing, ExteraConfig.class, "pluginsEngine", boolean.class);
         requireStaticField(missing, ExteraConfig.class, "pluginsSafeMode", boolean.class);
@@ -261,6 +274,15 @@ public final class PluginHostContract {
         if (type == byte.class) return Byte.class;
         if (type == char.class) return Character.class;
         return type;
+    }
+
+    private static void requireConstructor(
+            List<String> missing, Class<?> owner, Class<?>... parameterTypes) {
+        try {
+            owner.getConstructor(parameterTypes);
+        } catch (Throwable error) {
+            missing.add(owner.getName() + " constructor");
+        }
     }
 
     private static void requireMethodReturning(
