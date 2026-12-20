@@ -26,12 +26,14 @@ public final class InstallPluginBottomSheet {
             this(filePath, false);
         }
 
-        public PluginInstallParams(String filePath, boolean trusted) {
+        public PluginInstallParams(String filePath, boolean ignoredTrusted) {
             if (filePath == null || filePath.trim().isEmpty()) {
                 throw new IllegalArgumentException("Plugin file path must not be empty");
             }
             this.filePath = filePath;
-            this.trusted = trusted;
+            // Trust is derived from a verified message source in the upstream API.
+            // A caller-supplied boolean must never make a local file trusted.
+            this.trusted = false;
         }
     }
 }
