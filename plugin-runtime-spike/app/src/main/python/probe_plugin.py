@@ -60,6 +60,9 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
 
     from extera_utils.metadata_parser import get_metadata
     import base_plugin
+    # Import the SDK client facade to exercise its Telegram host type imports,
+    # including the probe-only AccountInstance class shim.
+    import client_utils
 
     if not hasattr(base_plugin, "BasePlugin"):
         raise AssertionError("Pinned Python SDK did not define BasePlugin")
@@ -98,7 +101,7 @@ def run(sdk_directory_path: str, sdk_version_path: str, plugin_path: str, elyx_a
             "python": sys.version.split()[0],
             "sdk_version": sdk_version,
             "sdk_install_directory": "chaquopy/plugins-sdk",
-            "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin"],
+            "sdk_import": ["extera_utils.metadata_parser", "base_plugin.BasePlugin", "client_utils"],
             "host_compat_primitives": {
                 "extera_config": "settings-backed flags loaded",
                 "plugins_constants": "upstream JVM constants contract passed",
