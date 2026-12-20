@@ -43,3 +43,8 @@ The Android probe pass on run [50287227984](https://github.com/YelavC1/nsndnennr
 Both probes deliberately reproduced only the SDK import-guard state: neither called production `_sdk_version.__start__()`, because the probe has no production host API. The new `PythonPluginsEngine` calls the real bootstrap, but it cannot become ready until a real `PluginHostBootstrap` implementation is integrated.
 
 No files under `third_party/exteragram/` are modified; they remain the exact pinned upstream reference snapshots with their original attribution and license notices.
+
+
+## Release roadmap
+
+The canonical end-to-end plan, current completion estimate and release acceptance criteria are maintained in [`../PLUGIN_RUNTIME_ROADMAP.md`](../PLUGIN_RUNTIME_ROADMAP.md). This README describes the source module boundary; it is not a complete project plan.
