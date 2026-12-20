@@ -356,7 +356,6 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                 new PluginsHooks.PostRequestResult(response, error), false, false);
         PyObject result = null;
         PluginsController controller = PluginsController.getInstance();
-        controller.watchdog.onPluginExecutionStarted(pluginId);
         try {
             result = instance.callAttr("post_request_hook", requestName, account, response, error);
             if (result == null) return new PluginsController.HookResult<>(
@@ -380,7 +379,6 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                     new PluginsHooks.PostRequestResult(response, error), false, false);
         } finally {
             PyObjectUtils.closeSafely(result);
-            controller.watchdog.onPluginExecutionFinished(pluginId);
         }
     }
 
@@ -416,37 +414,47 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
             File staged = null;
             File destination = null;
             File backup = null;
+            Plugin previousPlugin = null;
+            String installingId = null;
+            boolean wasEnabled = false;
             boolean backedUp = false;
+            boolean activated = false;
             try {
                 if (filePath == null) throw new IllegalArgumentException("Plugin file path is missing");
                 File source = new File(filePath).getCanonicalFile();
                 if (!source.isFile() || !source.canRead()) throw new IOException("Plugin source is unavailable");
+                ensureNotCancelled(delegate);
                 progress(delegate, "Checking plugin metadata");
                 PluginMetadata metadata = runtime.validatePlugin(source);
                 requireValidPluginId(metadata.id);
+                installingId = metadata.id;
                 if (pluginMetadata != null && !metadata.id.equals(pluginMetadata.getId())) {
                     throw new IllegalArgumentException("Plugin ID does not match the confirmed metadata");
                 }
                 destination = installedPluginFile(metadata.id);
                 staged = File.createTempFile(metadata.id + "_", ".py", runtime.getPluginsDirectory());
                 backup = new File(runtime.getPluginsDirectory(), metadata.id + ".py.bak");
-                copyFile(source, staged);
+                copyFile(source, staged, delegate);
+                ensureNotCancelled(delegate);
                 PluginMetadata stagedMetadata = runtime.validatePlugin(staged);
                 if (!metadata.id.equals(stagedMetadata.id)) {
                     throw new IllegalArgumentException("Plugin metadata changed while staging installation");
                 }
 
-                Plugin previous = PluginsController.getInstance().plugins.get(metadata.id);
-                boolean wasEnabled = preferences.getBoolean(ENABLED_KEY_PREFIX + metadata.id,
-                        previous != null && previous.isEnabled());
-                if (previous != null) disablePluginInternal(previous);
+                previousPlugin = PluginsController.getInstance().plugins.get(metadata.id);
+                wasEnabled = preferences.getBoolean(ENABLED_KEY_PREFIX + metadata.id,
+                        previousPlugin != null && previousPlugin.isEnabled());
+                if (previousPlugin != null) disablePluginInternal(previousPlugin);
+                ensureNotCancelled(delegate);
                 if (backup.exists() && !backup.delete()) throw new IOException("Unable to remove stale plugin backup");
                 if (destination.exists()) {
                     if (!destination.renameTo(backup)) throw new IOException("Unable to stage current plugin for update");
                     backedUp = true;
                 }
+                ensureNotCancelled(delegate);
                 if (!staged.renameTo(destination)) throw new IOException("Unable to activate staged plugin source");
                 staged = null;
+                activated = true;
 
                 Plugin installed = toPlugin(metadata);
                 installed.setEnabled(false);
@@ -461,9 +469,27 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                 error = describe(failure);
                 AppUtils.log("Python plugin installation failed: " + filePath, failure);
                 if (staged != null && staged.exists()) staged.delete();
-                if (destination != null && destination.exists() && backedUp) destination.delete();
+                if (activated && destination != null && destination.exists()) destination.delete();
+                boolean restored = false;
                 if (backedUp && backup != null && backup.exists() && destination != null) {
-                    backup.renameTo(destination);
+                    restored = backup.renameTo(destination);
+                }
+                if (installingId != null) {
+                    PluginsController controller = PluginsController.getInstance();
+                    if (previousPlugin != null && (!backedUp || restored)) {
+                        controller.plugins.put(installingId, previousPlugin);
+                        if (wasEnabled && destination != null && destination.isFile()) {
+                            try { enablePluginInternal(previousPlugin); }
+                            catch (Throwable restoreError) {
+                                previousPlugin.setError(restoreError);
+                                AppUtils.log("Failed to re-enable previous plugin version: " + installingId, restoreError);
+                            }
+                        }
+                    } else if (previousPlugin == null) {
+                        controller.plugins.remove(installingId);
+                        preferences.edit().remove(ENABLED_KEY_PREFIX + installingId).apply();
+                    }
+                    controller.notifyPluginsChanged();
                 }
             }
             postResult(callback, error);
@@ -562,12 +588,41 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
         PluginsController.getInstance().notifyPluginsChanged();
     }
 
+    private void ensureModuleNameAvailable(Python python, String pluginId, File pluginFile) throws Exception {
+        PyObject spec = null;
+        PyObject origin = null;
+        try {
+            PyObject util = python.getModule("importlib.util");
+            spec = util.callAttr("find_spec", pluginId);
+            if (spec == null) return;
+            origin = spec.get("origin");
+            String moduleOrigin = origin == null ? null : origin.toString();
+            if (moduleOrigin == null || moduleOrigin.trim().isEmpty()
+                    || !"built-in".equals(moduleOrigin) && !"frozen".equals(moduleOrigin)
+                    && pluginFile.getCanonicalFile().equals(new File(moduleOrigin).getCanonicalFile())) {
+                if (moduleOrigin != null && pluginFile.getCanonicalFile().equals(
+                        new File(moduleOrigin).getCanonicalFile())) return;
+            }
+            throw new IllegalArgumentException(
+                    "Plugin ID '" + pluginId + "' is already owned by another Python module: "
+                            + String.valueOf(moduleOrigin));
+        } catch (Throwable error) {
+            if (error instanceof IllegalArgumentException) throw (IllegalArgumentException) error;
+            throw new IllegalArgumentException(
+                    "Unable to verify Python module ownership for plugin '" + pluginId + "'", error);
+        } finally {
+            PyObjectUtils.closeSafely(origin);
+            PyObjectUtils.closeSafely(spec);
+        }
+    }
+
     private PyObject createPluginInstance(Plugin plugin) throws Exception {
         String id = plugin.getId();
         File file = installedPluginFile(id).getCanonicalFile();
         if (!file.isFile()) throw new IOException("Installed plugin source not found: " + file);
         PyObject basePlugin = runtime.getBasePluginClass();
         PyObject python = runtime.getPythonInstance();
+        ensureModuleNameAvailable(python, id, file);
         boolean lifecycleStarted = false;
         PyObject module = null;
         PyObject pluginClass = null;
@@ -664,8 +719,6 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
         PyObject instance = activeInstance(pluginId);
         if (instance == null) return new PluginsController.HookResult<>(original, false, false);
         PyObject result = null;
-        PluginsController controller = PluginsController.getInstance();
-        controller.watchdog.onPluginExecutionStarted(pluginId);
         try {
             result = instance.callAttr(method, arguments);
             if (result == null) return new PluginsController.HookResult<>(original, false, false);
@@ -682,7 +735,6 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
             return new PluginsController.HookResult<>(original, false, false);
         } finally {
             PyObjectUtils.closeSafely(result);
-            controller.watchdog.onPluginExecutionFinished(pluginId);
         }
     }
 
@@ -828,6 +880,12 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
         }
     }
 
+    private static void ensureNotCancelled(PipController.InstallerDelegate delegate) {
+        if (delegate != null && delegate.isCancelled()) {
+            throw new java.util.concurrent.CancellationException("Plugin installation was cancelled");
+        }
+    }
+
     private void postResult(Utilities.Callback<String> callback, String error) {
         if (callback == null) return;
         mainHandler.post(() -> {
@@ -854,12 +912,16 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                 ? error.getClass().getSimpleName() : message;
     }
 
-    private static void copyFile(File source, File destination) throws IOException {
+    private static void copyFile(
+            File source, File destination, PipController.InstallerDelegate delegate) throws IOException {
         try (FileInputStream input = new FileInputStream(source);
              FileOutputStream output = new FileOutputStream(destination)) {
             byte[] buffer = new byte[16384];
             int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            while ((count = input.read(buffer)) != -1) {
+                ensureNotCancelled(delegate);
+                output.write(buffer, 0, count);
+            }
             output.getFD().sync();
         }
     }
