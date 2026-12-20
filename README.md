@@ -55,6 +55,7 @@ Pinned reference snapshots are stored under [third_party/exteragram/plugins-pysd
 - [RECONSTRUCTION.md](RECONSTRUCTION.md) — APK inventory, round-trip results and current limitations.
 - [PLUGIN_SYSTEM_RESEARCH.md](PLUGIN_SYSTEM_RESEARCH.md) — WidgetSandbox and plugin architecture research.
 - [PLUGIN_HOST_IMPORT_AUDIT.md](PLUGIN_HOST_IMPORT_AUDIT.md) — SDK host imports, probe-only shims and production DEX gaps.
+- [NATIVE_ARM64_RUNNER_SETUP.md](NATIVE_ARM64_RUNNER_SETUP.md) — requirements for the native ARM64 hook/lifecycle acceptance runner.
 - [GitHub Actions](https://github.com/YelavC1/nsndnennrnfnc/actions) — build and validation workflows.
 
 ## Current limitations

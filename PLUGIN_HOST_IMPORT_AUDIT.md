@@ -19,15 +19,15 @@ The pinned `elyxcore._plugin_engine` imports the following ExteraGram UI surface
 | `plugins.ui.PluginSettingsActivity` | `third_party/exteragram-reference/.../plugins/ui/PluginSettingsActivity.kt` | Not ported |
 | `plugins.ui.PluginsActivity` | `third_party/exteragram-reference/.../plugins/ui/PluginsActivity.kt` | Not ported |
 | `plugins.ui.PluginsInfoActivity` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
-| `plugins.ui.components.InstallPluginBottomSheet` | `third_party/exteragram-reference/.../components/InstallPluginBottomSheet.kt` | Only a data-contract class; no confirmation UI |
+| `plugins.ui.components.InstallPluginBottomSheet` | `third_party/exteragram-reference/.../components/InstallPluginBottomSheet.kt` | `PluginInstallParams` data contract includes the Elyx-populated fields; no confirmation UI |
 | `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Not ported; probe-only stub |
 | `plugins.ui.components.PluginFileViewer` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.PluginRequirementsView` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
-| `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Opexless compatibility data model added; full UI semantics remain open |
+| `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Opexless compatibility data model with state constants, fields and `isSatisfied()` accessor |
 
 The probe currently supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginCellDelegate`, `PluginFileViewer` and `PluginRequirementsView`. Those shims only satisfy import-time class resolution. They do not implement screen behavior, external file viewing, dependency prompts or settings callbacks.
 
-A further gap was `RequiredPluginInfo`: the pinned `elyxcore._install` imports it at module scope alongside `InstallPluginBottomSheet`. No upstream source for this data class exists in the checked-in reference snapshot, so an Opexless compatibility data model now lives in production runtime. It exposes the fields and state constants consumed by the pinned SDK. This does not implement the install confirmation UI, plugin-requirement resolution or version policy; those remain separate work. The native ARM64 run currently in progress uses the previous APK and therefore does not include this compatibility model.
+`RequiredPluginInfo` and the mutable fields of `InstallPluginBottomSheet.PluginInstallParams` now exist as production data contracts for the pinned Elyx SDK. `RequiredPluginInfo` exposes the `id`, version/download/name/state fields and the state constants; `PluginInstallParams` exposes `iconDrawable`, `requiredPlugins`, `bundledPackages`, `blockedTitle` and `blockedSubtitle`. This does not implement the install confirmation UI, plugin-requirement resolution or version policy; those remain separate work.
 
 The production adapter also still has intentionally empty routes for `showInstallDialog`, `openPluginSettings` and `openPluginSetting`. Therefore the installed-plugin runtime slice must not be described as a completed manager UI.
 
@@ -67,11 +67,11 @@ Present in the `plugin-runtime` source set: the Opexless `PluginsController` fac
 
 Probe-only class shims are under `plugin-runtime-spike/app/src/main/java`. A shim's presence in that directory is not evidence that the actual `com.opexgram.messenger` source APK contains an equivalent class. Conversely, absence from the runtime source set does not prove that the immutable APK DEX lacks a class. Only an inventory or runtime class-resolution check against the actual APK can settle that.
 
-The strict host contract currently checks a useful core of the JVM surface, but it does not yet enumerate the full import list above and mostly validates method existence/parameter descriptors rather than return-value semantics.
+The strict host contract now enumerates the listed outer/nested imports and checks return types for the primary engine hooks. This remains a class/member contract against disposable test shims; it is not evidence that the actual source APK exposes every Telegram member or that the Opexless production DEX has been assembled.
 
 ## Required next steps before Gate 2 can pass
 
-1. Extend `PluginHostContract` to enumerate the remaining SDK imports and nested classes. This branch adds checks for `RequestDelegate`, `NotificationCenter.NotificationCenterDelegate`, the TLRPC photo/document classes and attributes, `ImageLoader`, `MediaController`, `UserConfig`, `LocaleController`, `LaunchActivity`, `UItem`, `UniversalAdapter`, AndroidX `ContextCompat` and the Elyx UI imports. It also checks return types for the primary engine hooks.
+1. Keep `PluginHostContract` aligned with each pinned SDK import change. The current branch checks `RequestDelegate`, `NotificationCenter.NotificationCenterDelegate`, the TLRPC photo/document classes and attributes, `ImageLoader`, `MediaController`, `UserConfig`, `LocaleController`, `LaunchActivity`, `UItem`, `UniversalAdapter`, AndroidX `ContextCompat`, Elyx UI imports, selected hook return types and install-data fields.
 2. Run a class-resolution report against the immutable Opexgram source APK DEX, separately from the disposable probe. Preserve the APK hash and report missing classes/members instead of inferring their presence from probe success.
 3. Port the available ExteraGram activity/component sources or implement narrowly scoped compatible equivalents for missing UI classes. Resolve the three probe-only UI names without copying empty stubs into production.
 4. Implement the actual install confirmation and installed-plugin settings/navigation routes. Keep repository/catalog browsing out of scope.

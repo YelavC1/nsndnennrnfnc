@@ -33,12 +33,13 @@
 
 ### In progress / not yet proven
 
-- [x] CI run `50621763451` completed the x86_64 Android probe with `RESULT=PASS`, `PLUGIN_HOST_CONTRACT=PASS`, Python hook adapter and host registry checks passing, and SDK version `1.4.6.5`. Native hooks were correctly skipped under `libndk_translation.so`.
-- [ ] The native ARM64 job in `50621763451` did not reach Android boot: GitHub's macOS ARM runner rejected HVF (`HV_UNSUPPORTED`) and the emulator exited before registering with ADB. No ARM64 SDK or hook result was obtained.
-- [ ] The ARM64 smoke script now requests the emulator's TCG software path (`ANDROID_I_WANT_MY_TCG=yes`, `-accel off`, `-feature -HVF`) and uses bounded ADB/process/boot checks. A new run is pending; this remains an infrastructure-sensitive proof.
-- [ ] A real Python lifecycle fixture is being added to the ARM64 probe to exercise install, enable, settings conversion, request-hook MODIFY/CANCEL, app-resume events, disable, re-enable and delete. The result is pending CI and is not yet an accepted lifecycle gate.
-- [ ] The strict `PluginHostContract` checks controller/engine method signatures, public fields, `ExteraConfig` flags and patched `BuildVars.BUILD_VERSION` against the disposable probe host. This is not a production host report backed by real Telegram DEX behavior.
-- [ ] Remaining adapter/UI gaps include install confirmation (`showInstallDialog`), settings routing (`openPluginSettings/openPluginSetting`), external-app actions, custom setting types and dependency requirements installation.
+- [x] CI run `50638121606` built the updated disposable APK and passed its x86_64 Android probe: `RESULT=PASS`, `PLUGIN_HOST_CONTRACT=PASS`, `PYTHON_HOOK_ADAPTERS=PASS`, engine-registry checks and SDK import/metadata checks. The log explicitly says `production_start_called=false`; this run did **not** call SDK `__start__()`, execute the lifecycle fixture or prove native hooks.
+- [ ] The ARM64 portion of `50638121606` was cancelled at the 45-minute job timeout. The emulator registered in ADB but never reached `sys.boot_completed=1`; the uploaded artifact contains no runtime logcat or SDK result. Its TCG software-emulation path is not a valid native-hook test.
+- [x] The ARM64 gate has been changed to require a trusted self-hosted Linux ARM64 runner with usable `/dev/kvm`. The job is gated by repository variable `OPEXLESS_NATIVE_ARM64_RUNNER=true`, and the script now requires KVM rather than pretending TCG is native execution. Setup is documented in `NATIVE_ARM64_RUNNER_SETUP.md`.
+- [x] A real Python `.plugin` lifecycle fixture is included in the ARM64 APK probe. It exercises install, enable, switch-setting conversion, real request replacement, CANCEL, app-resume event delivery, disable, re-enable, delete and stale-settings cleanup. It is compiled into the APK, but has **not yet run** because the ARM64 emulator never booted.
+- [x] Source-level shutdown cleanup now unregisters the Python engine only after SDK `__stop__()`, with an identity guard against delayed callbacks; the probe also contains a second start/stop cycle. Runtime acceptance remains pending.
+- [x] `PluginHostContract` now enumerates the SDK's additional Telegram/Elyx imports, nested TLRPC types, UI imports, hook return types and install-data fields. The probe validates this only against test shims, not against the actual Opexless DEX.
+- [ ] Remaining production gaps include actual ExteraGram UI classes, install confirmation, manager/settings navigation, external-app actions, custom setting types, dependency requirements installation and real Telegram DEX integration.
 
 ## Release gates and implementation sequence
 
@@ -58,10 +59,10 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 2. Keep the bounded SDK archive installer and version validation.
 3. Build the disposable probe with the exact production runtime source set.
 4. On x86_64, test Python, imports, SDK metadata parsing, archive extraction, Java contracts and explicitly skip only native inline-hook startup where ARM translation is detected.
-5. On a native ARM64 guest/device with no native bridge, execute real SDK `__start__()` and `__stop__()`; verify ShadowHook/LSPlant initialization, Xposed-compatible registration, Elyx engine registration and cleanup.
+5. On a native ARM64 guest/device with no native bridge and hardware acceleration, execute real SDK `__start__()` and `__stop__()`; verify ShadowHook/LSPlant initialization, Xposed-compatible registration, Elyx engine registration and cleanup. GitHub-hosted ARM runners do not expose KVM, so this gate requires a trusted self-hosted KVM runner; see `NATIVE_ARM64_RUNNER_SETUP.md`.
 6. Fix SDK host import shims only in the probe. Do not mistake a growing shim list for production host API implementation.
 
-**Acceptance:** x86_64 non-native checks pass, and a separate native ARM64 run emits `NATIVE_HOOK_STARTUP=PASS`, `RESULT=PASS`, confirms SDK version 1.4.6.5 and confirms no leaked hooks/engine registrations after shutdown.
+**Acceptance:** x86_64 non-native checks pass, and a separate accelerated native ARM64 run emits `NATIVE_HOOK_STARTUP=PASS`, `PLUGIN_LIFECYCLE=PASS`, `SDK_RESTART_START_STOP=PASS` and `RESULT=PASS`, confirms SDK version 1.4.6.5 and confirms no leaked hooks/engine registrations after shutdown.
 
 ### Gate 2 — Real Opexless host compatibility bridge
 
@@ -78,7 +79,7 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 
 ### Gate 3 — Plugin engine registry and complete lifecycle
 
-**Status: Python install/lifecycle implementation exists in source; end-to-end runtime acceptance is pending.**
+**Status: Python install/lifecycle implementation and a real fixture exist in source; end-to-end execution is pending the native ARM64 runner.**
 
 1. Port the upstream `PluginsEngine` contract and registry semantics for Python and Elyx engines.
 2. Implement discovery/indexing of installed plugin files and metadata; reject duplicate IDs and invalid/corrupt packages deterministically.
@@ -105,7 +106,7 @@ Keep the product scope above stable, record upstream revisions and retain a repr
 
 ### Gate 5 — Settings, installation pipeline and resilience
 
-**Status: atomic source installation and common settings/event paths exist; security, requirements and crash-resilience gates remain.**
+**Status: atomic source installation, common settings/event paths and Elyx install-data contracts exist; security, requirements, confirmation UI and crash-resilience gates remain.**
 
 1. Port upstream metadata parsing and validate app/SDK version compatibility.
 2. Implement archive inspection and install analysis before any files are activated: path traversal, duplicate paths, size/count/ratio limits, malformed metadata, unsafe requirements and unsupported native code.
