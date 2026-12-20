@@ -182,8 +182,10 @@ public final class PluginHostContract {
             List<String> missing, Class<?> owner, String name, Class<?> expectedType) {
         try {
             Field field = owner.getField(name);
+            Class<?> actualType = boxIfPrimitive(field.getType());
+            Class<?> requiredType = boxIfPrimitive(expectedType);
             if (!Modifier.isStatic(field.getModifiers())
-                    || !expectedType.isAssignableFrom(boxIfPrimitive(field.getType()))) {
+                    || !requiredType.isAssignableFrom(actualType)) {
                 missing.add(owner.getName() + "." + name + " static " + expectedType.getName());
             }
         } catch (Throwable error) {
