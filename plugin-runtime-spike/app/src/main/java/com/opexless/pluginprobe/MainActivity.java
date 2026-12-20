@@ -15,10 +15,12 @@ import com.opexless.plugins.runtime.PluginRuntimeState;
 import com.opexless.plugins.runtime.PythonPluginsEngine;
 import com.opexless.plugins.runtime.SdkArchiveInstaller;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -86,15 +88,18 @@ public final class MainActivity extends Activity {
                 // production engine failure.
                 String primaryAbi = Build.SUPPORTED_ABIS.length == 0
                         ? "unknown" : Build.SUPPORTED_ABIS[0];
+                String nativeBridge = readNativeBridgeProperty();
+                boolean nativeArm64 = "arm64-v8a".equals(primaryAbi)
+                        && (nativeBridge.isEmpty() || "0".equals(nativeBridge));
                 String nativeHookStatus;
-                if ("arm64-v8a".equals(primaryAbi)) {
+                if (nativeArm64) {
                     // On a native ARM64 device, execute the real SDK start/stop path.
                     RealSdkStartupProbe.verify(getApplicationContext());
                     nativeHookStatus = "NATIVE_HOOK_STARTUP=PASS";
                     Log.i(TAG, nativeHookStatus);
                 } else {
                     nativeHookStatus = "NATIVE_HOOK_STARTUP=SKIP_UNSUPPORTED_ABI primary_abi="
-                            + primaryAbi;
+                            + primaryAbi + " native_bridge=" + nativeBridge;
                     Log.w(TAG, nativeHookStatus);
                 }
 
@@ -199,6 +204,30 @@ public final class MainActivity extends Activity {
             throw new AssertionError("Python engine did not complete rollback shutdown");
         }
         Log.i(TAG, "HOST_GATE=PASS");
+    }
+
+    /**
+     * Build.SUPPORTED_ABIS may report ARM first on an x86 emulator which
+     * advertises ARM through libndk_translation. ShadowHook cannot safely
+     * initialize through that translation layer, so inspect the system
+     * native-bridge property before running the native-hook probe.
+     */
+    private String readNativeBridgeProperty() {
+        try {
+            Process process = new ProcessBuilder(
+                    "/system/bin/getprop",
+                    "ro.dalvik.vm.native.bridge"
+            ).redirectErrorStream(true).start();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream()))) {
+                String value = reader.readLine();
+                process.waitFor();
+                return value == null ? "" : value.trim();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to inspect native bridge; native hook probe will be skipped", error);
+            return "unknown";
+        }
     }
 
     private File copyAsset(String assetName) throws IOException {
