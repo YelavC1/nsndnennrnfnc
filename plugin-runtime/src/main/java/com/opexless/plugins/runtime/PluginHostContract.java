@@ -1,5 +1,6 @@
 package com.opexless.plugins.runtime;
 
+import com.exteragram.messenger.ExteraConfig;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
