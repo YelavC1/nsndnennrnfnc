@@ -146,7 +146,7 @@ public final class ExteraServices {
             if (generation != startupGeneration) return;
             started = false;
             ExteraConfig.setPluginsEngine(false);
-            pythonEngine = null;
+            unregisterPythonEngine();
             if (callback != null) callback.run(message);
         });
     }
@@ -157,9 +157,22 @@ public final class ExteraServices {
         PluginsController.getInstance().shutdown(() -> {
             started = false;
             ExteraConfig.setPluginsEngine(false);
-            pythonEngine = null;
+            unregisterPythonEngine();
             if (callback != null) callback.run(null);
         });
+    }
+
+    /**
+     * Remove the Python adapter only after PluginsController has completed its
+     * shutdown and the SDK __stop__() hook has run. Keeping the stopped adapter
+     * registered would retain stale runtime state between app service cycles.
+     */
+    private static void unregisterPythonEngine() {
+        PythonPluginsEngineAdapter current = pythonEngine;
+        if (current != null) {
+            PluginsController.unregisterEngine(PluginsConstants.PYTHON, current);
+        }
+        pythonEngine = null;
     }
 
     public static PythonPluginsEngineAdapter getPythonEngine() {
