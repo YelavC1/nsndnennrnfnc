@@ -1,42 +1,47 @@
 #!/usr/bin/env bash
-# Execute the real ExteraGram SDK __start__/__stop__ sequence on an ARM64 Android guest.
+# Execute the real ExteraGram SDK __start__/__stop__ sequence on an accelerated
+# ARM64 Android guest. Requires a trusted Linux ARM64 host with usable KVM.
 set -Eeuo pipefail
 
 APK="${1:?Usage: native-arm64-smoke.sh path/to/app-debug.apk}"
 LOG_DIR="native-arm64-logs"
-SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 EMULATOR="$SDK_ROOT/emulator/emulator"
 ADB="$SDK_ROOT/platform-tools/adb"
-AVD="OpexlessNativeArm64"
-DEVICE="emulator-5554"
+AVD="${ANDROID_AVD_NAME:-OpexlessNativeArm64}"
+DEVICE="${ANDROID_SERIAL:-emulator-5554}"
 
 mkdir -p "$LOG_DIR"
-test "$(uname -m)" = "arm64"
+test "$(uname -s)" = "Linux"
+test "$(uname -m)" = "aarch64"
+test -c /dev/kvm
+test -r /dev/kvm
+test -w /dev/kvm
 test -x "$EMULATOR"
 test -x "$ADB"
 test -s "$APK"
 
 export ANDROID_HOME="$SDK_ROOT"
 export ANDROID_SDK_ROOT="$SDK_ROOT"
-# GitHub macOS ARM runners do not expose nested Hypervisor.framework.
-# Force the Android emulator's software CPU path and explicitly disable HVF.
-# This still boots an ARM64 Android guest with no Android native-bridge layer.
-export ANDROID_I_WANT_MY_TCG=yes
+export ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=180
 
 {
+  echo "host_os=$(uname -s)"
   echo "host_arch=$(uname -m)"
-  echo "hv_support=$(sysctl -n kern.hv_support 2>/dev/null || echo unknown)"
+  echo "kvm_device=$(stat -c '%A %U:%G' /dev/kvm)"
   echo "emulator_binary=$EMULATOR"
-  echo "cpu_mode=TCG (software ARM64 guest execution; HVF disabled)"
-  echo "apk_sha256=$(shasum -a 256 "$APK" | awk '{print $1}')"
+  echo "cpu_mode=KVM (native ARM64 guest execution)"
+  echo "apk_sha256=$(sha256sum "$APK" | awk '{print $1}')"
+  "$EMULATOR" -accel-check 2>&1
 } | tee "$LOG_DIR/host-info.txt"
 
 "$ADB" start-server >/dev/null
 "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-snapshot -no-boot-anim \
-  -accel off -feature -HVF -gpu swiftshader_indirect -cores 4 -memory 2048 \
+  -accel on -gpu swiftshader_indirect -cores 4 -memory 4096 \
   -camera-back none -camera-front none \
   > "$LOG_DIR/emulator.log" 2>&1 &
 EMULATOR_PID=$!
+
 cleanup() {
   "$ADB" -s "$DEVICE" emu kill >/dev/null 2>&1 || kill "$EMULATOR_PID" >/dev/null 2>&1 || true
 }
@@ -64,7 +69,7 @@ if [[ -z "$DEVICE_READY" ]]; then
 fi
 
 BOOTED=""
-for i in $(seq 1 900); do
+for i in $(seq 1 300); do
   BOOTED="$("$ADB" -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
   if [[ "$BOOTED" == "1" ]]; then break; fi
   if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
@@ -77,7 +82,7 @@ done
 if [[ "$BOOTED" != "1" ]]; then
   "$ADB" -s "$DEVICE" logcat -d -b all > "$LOG_DIR/boot-timeout-logcat.txt" 2>&1 || true
   cp "$LOG_DIR/emulator.log" "$LOG_DIR/emulator-boot-timeout.log"
-  echo "ARM64 emulator failed to complete boot within 30 minutes." >&2
+  echo "ARM64 emulator failed to complete boot within 10 minutes." >&2
   exit 1
 fi
 
@@ -130,6 +135,16 @@ if ! grep -Fq "NATIVE_HOOK_STARTUP=PASS" "$LOG_DIR/emulator-smoke.log"; then
   echo "SDK startup passed without the expected native hook success marker." >&2
   exit 1
 fi
+if ! grep -Fq "PLUGIN_LIFECYCLE=PASS" "$LOG_DIR/emulator-smoke.log"; then
+  "$ADB" -s "$DEVICE" logcat -d -b all > "$LOG_DIR/runtime-failure-logcat.txt" || true
+  echo "Python plugin lifecycle acceptance marker was not found." >&2
+  exit 1
+fi
+if ! grep -Fq "SDK_RESTART_START_STOP=PASS" "$LOG_DIR/emulator-smoke.log"; then
+  "$ADB" -s "$DEVICE" logcat -d -b all > "$LOG_DIR/runtime-failure-logcat.txt" || true
+  echo "Repeated SDK start/stop acceptance marker was not found." >&2
+  exit 1
+fi
 
 cat "$LOG_DIR/emulator-smoke.log"
-echo "ARM64 ExteraGram SDK startup and shutdown passed."
+echo "ARM64 ExteraGram SDK, hooks, plugin lifecycle and restart probes passed."

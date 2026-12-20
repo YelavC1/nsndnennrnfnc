@@ -228,9 +228,11 @@ jobs:
   native-arm64-hook-probe:
     name: Run real SDK startup on native ARM64 Android
     needs: runtime-probe
-    if: ${{ needs.runtime-probe.result == 'success' }}
-    runs-on: macos-15
-    timeout-minutes: 45
+    # GitHub-hosted ARM runners do not expose nested KVM. Enable this gate
+    # only after registering a trusted bare-metal/self-hosted ARM64 KVM runner.
+    if: ${{ needs.runtime-probe.result == 'success' && vars.OPEXLESS_NATIVE_ARM64_RUNNER == 'true' }}
+    runs-on: [self-hosted, Linux, ARM64, opexless-kvm]
+    timeout-minutes: 35
     steps:
       - name: Check out probe script
         uses: actions/checkout@v7
@@ -252,14 +254,19 @@ jobs:
           name: opexless-plugin-runtime-probe
           path: probe-artifact
 
-      - name: Create native ARM64 Android virtual device
+      - name: Create accelerated native ARM64 Android virtual device
         shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = "arm64"
+          test "$(uname -s)" = "Linux"
+          test "$(uname -m)" = "aarch64"
+          test -c /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;arm64-v8a"
           echo no | avdmanager create avd --force -n OpexlessNativeArm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2
+          emulator -accel-check
 
       - name: Run native ARM64 hook startup probe
         shell: bash
