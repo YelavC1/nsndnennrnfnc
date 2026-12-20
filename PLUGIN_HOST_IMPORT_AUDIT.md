@@ -23,8 +23,11 @@ The pinned `elyxcore._plugin_engine` imports the following ExteraGram UI surface
 | `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Not ported; probe-only stub |
 | `plugins.ui.components.PluginFileViewer` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.PluginRequirementsView` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
+| `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Not implemented and not present in the probe |
 
 The probe currently supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginCellDelegate`, `PluginFileViewer` and `PluginRequirementsView`. Those shims only satisfy import-time class resolution. They do not implement screen behavior, external file viewing, dependency prompts or settings callbacks.
+
+A further gap is `RequiredPluginInfo`: the pinned `elyxcore._install` imports it at module scope alongside `InstallPluginBottomSheet`, but no source or probe shim for this type exists in the repository. Since `_sdk_version.__start__()` imports Elyx when `BuildVars.BUILD_VERSION >= 66999` (the Opexgram source build is 74219), a full SDK startup is expected to require this class. The in-flight native ARM64 probe will establish whether this is the first runtime blocker; if it is, add a test-only compatibility type and a separate production implementation/contract requirement.
 
 The production adapter also still has intentionally empty routes for `showInstallDialog`, `openPluginSettings` and `openPluginSetting`. Therefore the installed-plugin runtime slice must not be described as a completed manager UI.
 
