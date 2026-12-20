@@ -43,6 +43,40 @@ public final class HostApiContractProbe {
         }
         IntentsController.class.getDeclaredMethod("handleIntent", Intent.class);
         PluginsController.class.getField("watchdog");
+
+        com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo requiredInfo =
+                new com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo("probe.required");
+        if (requiredInfo.state != com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo.STATE_MISSING
+                || requiredInfo.isSatisfied()) {
+            throw new AssertionError("RequiredPluginInfo must start in MISSING state");
+        }
+        requiredInfo.state =
+                com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo.STATE_SATISFIED;
+        if (!requiredInfo.isSatisfied()) {
+            throw new AssertionError("RequiredPluginInfo.isSatisfied did not follow its state");
+        }
+        requiredInfo.state =
+                com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo.STATE_OUTDATED;
+        if (requiredInfo.isSatisfied()) {
+            throw new AssertionError("OUTDATED plugin requirement must not be satisfied");
+        }
+
+        com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet.PluginInstallParams
+                localParams = new com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet
+                .PluginInstallParams("/data/local/tmp/probe.plugin", true);
+        if (localParams.trusted) {
+            throw new AssertionError("Caller-supplied trusted flag must not trust a local plugin file");
+        }
+        localParams.requiredPlugins = java.util.Collections.singletonList(requiredInfo);
+        localParams.bundledPackages = java.util.Collections.singletonList("probe-wheel");
+        localParams.blockedTitle = "Required plugin";
+        localParams.blockedSubtitle = "Install dependency first";
+        if (localParams.requiredPlugins.size() != 1
+                || localParams.bundledPackages.size() != 1
+                || localParams.blockedTitle == null
+                || localParams.blockedSubtitle == null) {
+            throw new AssertionError("Elyx install parameter data fields are incomplete");
+        }
         if (!java.util.concurrent.ConcurrentHashMap.class.equals(
                 PluginsController.class.getMethod("getEngines").getReturnType())) {
             throw new AssertionError("getEngines must return ConcurrentHashMap");

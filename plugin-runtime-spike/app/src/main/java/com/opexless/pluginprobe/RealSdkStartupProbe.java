@@ -143,9 +143,48 @@ public final class RealSdkStartupProbe {
         if (!"1.4.6.5".equals(currentEngine.getRuntime().getSdkVersion())) {
             throw new AssertionError("Second startup loaded an unexpected SDK version");
         }
-        if (controller.plugins.containsKey(LIFECYCLE_PLUGIN_ID)) {
-            throw new AssertionError("Deleted plugin was rediscovered during SDK restart");
+        Plugin restored = controller.plugins.get(LIFECYCLE_PLUGIN_ID);
+        if (restored == null || !restored.isEnabled()
+                || !controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 2) {
+            throw new AssertionError("Enabled Python plugin was not rediscovered after SDK restart");
         }
+        if (intSetting(currentEngine, "load_count") != 3
+                || intSetting(currentEngine, "unload_count") != 2) {
+            throw new AssertionError("Plugin lifecycle counters did not persist across SDK restart");
+        }
+        Object restoredMarker = currentEngine.getPluginSetting(
+                LIFECYCLE_PLUGIN_ID, "host_cache_marker", "missing");
+        if (!"must_not_survive_delete".equals(restoredMarker)) {
+            throw new AssertionError("Plugin setting did not persist across SDK restart: " + restoredMarker);
+        }
+
+        awaitPluginOperation("post-restart disable", callback ->
+                currentEngine.setPluginEnabled(LIFECYCLE_PLUGIN_ID, false, callback));
+        if (restored.isEnabled() || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0
+                || intSetting(currentEngine, "unload_count") != 3) {
+            throw new AssertionError("Post-restart disable did not clean plugin state");
+        }
+        awaitPluginOperation("post-restart delete", callback ->
+                currentEngine.deletePlugin(LIFECYCLE_PLUGIN_ID, callback));
+        String installedPath = currentEngine.getPluginPath(LIFECYCLE_PLUGIN_ID);
+        File installed = installedPath == null ? null : new File(installedPath);
+        if (installed == null || installed.exists()
+                || controller.plugins.containsKey(LIFECYCLE_PLUGIN_ID)
+                || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
+                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0) {
+            throw new AssertionError("Delete left an installed file, descriptor or hook behind");
+        }
+        Object staleSetting = controller.getPluginSetting(
+                LIFECYCLE_PLUGIN_ID, "host_cache_marker", "fallback");
+        if (!"fallback".equals(staleSetting)) {
+            throw new AssertionError("Deleted plugin settings cache was not cleared: " + staleSetting);
+        }
+        if (controller.hasPluginSettings(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Deleted plugin still has rendered settings cached");
+        }
+        LogMarker.emit("PLUGIN_LIFECYCLE=PASS");
 
         CountDownLatch stopped = new CountDownLatch(1);
         AtomicReference<String> stopError = new AtomicReference<>();
@@ -266,25 +305,10 @@ public final class RealSdkStartupProbe {
                 || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 2) {
             throw new AssertionError("Re-enable did not create a clean second plugin lifecycle");
         }
+        // This value must survive a complete SDK stop/start and be removed on delete.
         controller.setPluginSetting(
                 LIFECYCLE_PLUGIN_ID, "host_cache_marker", "must_not_survive_delete");
-
-        awaitPluginOperation("delete", callback ->
-                pythonEngine.deletePlugin(LIFECYCLE_PLUGIN_ID, callback));
-        if (installed.exists() || controller.plugins.containsKey(LIFECYCLE_PLUGIN_ID)
-                || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
-                || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0) {
-            throw new AssertionError("Delete left an installed file, descriptor or hook behind");
-        }
-        Object staleSetting = controller.getPluginSetting(
-                LIFECYCLE_PLUGIN_ID, "host_cache_marker", "fallback");
-        if (!"fallback".equals(staleSetting)) {
-            throw new AssertionError("Deleted plugin setting cache was not cleared: " + staleSetting);
-        }
-        if (controller.hasPluginSettings(LIFECYCLE_PLUGIN_ID)) {
-            throw new AssertionError("Deleted plugin still has rendered settings cached");
-        }
-        LogMarker.emit("PLUGIN_LIFECYCLE=PASS");
+        LogMarker.emit("PYTHON_LIFECYCLE_OPERATIONS=PASS");
     }
 
     private static int intSetting(PythonPluginsEngineAdapter engine, String key) {
