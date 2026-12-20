@@ -110,9 +110,10 @@ public final class PythonPluginsEngine implements AutoCloseable {
     /** Parse a .plugin file using the exact metadata parser from the pinned SDK. */
     public synchronized PluginMetadata validatePlugin(File pluginFile) {
         requireReady();
+        String fileName = pluginFile == null ? "" : pluginFile.getName().toLowerCase(java.util.Locale.ROOT);
         if (pluginFile == null || !pluginFile.isFile()
-                || !pluginFile.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".plugin")) {
-            throw new IllegalArgumentException("A regular .plugin file is required");
+                || !(fileName.endsWith(".plugin") || fileName.endsWith(".py"))) {
+            throw new IllegalArgumentException("A regular .plugin or installed .py file is required");
         }
 
         PyObject parser = python.getModule("extera_utils.metadata_parser");
@@ -153,6 +154,18 @@ public final class PythonPluginsEngine implements AutoCloseable {
 
     public synchronized String getSelectedAbi() {
         return installedSdk == null ? null : installedSdk.abi;
+    }
+
+    /** Return the live interpreter only while the runtime is fully initialized. */
+    public synchronized Python getPythonInstance() {
+        requireReady();
+        return python;
+    }
+
+    /** Return the pinned SDK BasePlugin class only while the runtime is ready. */
+    public synchronized PyObject getBasePluginClass() {
+        requireReady();
+        return basePluginClass;
     }
 
     public File getPluginsDirectory() {
