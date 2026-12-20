@@ -9,3 +9,8 @@ package org.telegram.messenger;
  */
 public class DispatchQueue {
 }
+
+/*
+ * This class exists only in com.opexless.pluginprobe. The release host must
+ * resolve org.telegram.messenger.DispatchQueue from the real Telegram DEX.
+ */
