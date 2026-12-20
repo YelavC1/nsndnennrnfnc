@@ -1,0 +1,71 @@
+# Plugin SDK Host Import Audit
+
+**Pinned SDK:** ExteraGram Python SDK 1.4.6.5  
+**Scope:** import-time JVM dependencies needed by the pinned Python/Elyx engines.  
+**Status:** source audit only. This document does not claim that the original Opexgram APK lacks any listed class; the original APK DEX still has to be checked independently.
+
+## Why this audit exists
+
+The dependency probe deliberately contains lightweight Java shims for Telegram and ExteraGram types. A successful import in that APK proves that the Python SDK can resolve the names and descriptors exposed by those shims. It does **not** prove that the same names, methods, fields or runtime behavior exist in the reconstructed Opexless APK.
+
+The production runtime lives under `plugin-runtime/src/main`. The disposable app shims live under `plugin-runtime-spike/app/src/main`. They must never be treated as production implementations.
+
+## Elyx UI imports
+
+The pinned `elyxcore._plugin_engine` imports the following ExteraGram UI surface:
+
+| Class | Reference source in this repository | Production runtime source |
+|---|---|---|
+| `plugins.ui.PluginSettingsActivity` | `third_party/exteragram-reference/.../plugins/ui/PluginSettingsActivity.kt` | Not ported |
+| `plugins.ui.PluginsActivity` | `third_party/exteragram-reference/.../plugins/ui/PluginsActivity.kt` | Not ported |
+| `plugins.ui.PluginsInfoActivity` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
+| `plugins.ui.components.InstallPluginBottomSheet` | `third_party/exteragram-reference/.../components/InstallPluginBottomSheet.kt` | Only a data-contract class; no confirmation UI |
+| `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Not ported; probe-only stub |
+| `plugins.ui.components.PluginFileViewer` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
+| `plugins.ui.components.PluginRequirementsView` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
+
+The probe currently supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginCellDelegate`, `PluginFileViewer` and `PluginRequirementsView`. Those shims only satisfy import-time class resolution. They do not implement screen behavior, external file viewing, dependency prompts or settings callbacks.
+
+The production adapter also still has intentionally empty routes for `showInstallDialog`, `openPluginSettings` and `openPluginSetting`. Therefore the installed-plugin runtime slice must not be described as a completed manager UI.
+
+## Telegram classes imported by the Python SDK
+
+`client_utils.py` imports these host types:
+
+- `org.telegram.messenger.AccountInstance`
+- `AndroidUtilities`, `DispatchQueue`, `ImageLoader`, `MediaController`, `MessageObject`, `NotificationCenter`, `SendMessagesHelper`, `UserConfig`, `Utilities`
+- `org.telegram.tgnet.RequestDelegate`, `TLObject`, `TLRPC`
+- `org.telegram.ui.LaunchActivity`
+
+Import-time declarations additionally reference:
+
+- `NotificationCenter.NotificationCenterDelegate`
+- `TLRPC.TL_photo`
+- `TLRPC.TL_document`
+- `TLRPC.TL_documentAttributeFilename`
+- `TLRPC.TL_documentAttributeVideo`
+- `TLRPC.TL_documentAttributeAudio`
+
+The dependency probe has dedicated shims for these names. The current `PluginHostContract` checks only a subset of the outer Telegram classes and does not yet verify all the imported types or the nested TLRPC / NotificationCenter members. A green probe contract is consequently not a substitute for checking the real Telegram DEX.
+
+`elyxcore._plugin_engine` adds further Telegram surface, including `LocaleController`, `LaunchActivity`, `BaseFragment` and `UItem`, plus `AndroidUtilities`, `MessageObject`, `SendMessagesHelper` and `Utilities`.
+
+## Current distinction between production and probe
+
+Present in the `plugin-runtime` source set: the Opexless `PluginsController` facade, plugin descriptor and settings models, Python adapter, ExteraConfig, host bootstrap, hook adapters, watchdog, and a data-only `InstallPluginBottomSheet.PluginInstallParams` contract.
+
+Probe-only class shims are under `plugin-runtime-spike/app/src/main/java`. A shim's presence in that directory is not evidence that the actual `com.opexgram.messenger` source APK contains an equivalent class. Conversely, absence from the runtime source set does not prove that the immutable APK DEX lacks a class. Only an inventory or runtime class-resolution check against the actual APK can settle that.
+
+The strict host contract currently checks a useful core of the JVM surface, but it does not yet enumerate the full import list above and mostly validates method existence/parameter descriptors rather than return-value semantics.
+
+## Required next steps before Gate 2 can pass
+
+1. Extend `PluginHostContract` to enumerate the remaining SDK imports and nested classes. Include `RequestDelegate`, `NotificationCenter.NotificationCenterDelegate`, the TLRPC photo/document classes and attributes, `ImageLoader`, `MediaController`, `UserConfig`, `LocaleController`, `LaunchActivity` and `UItem`.
+2. Run a class-resolution report against the immutable Opexgram source APK DEX, separately from the disposable probe. Preserve the APK hash and report missing classes/members instead of inferring their presence from probe success.
+3. Port the available ExteraGram activity/component sources or implement narrowly scoped compatible equivalents for missing UI classes. Resolve the three probe-only UI names without copying empty stubs into production.
+4. Implement the actual install confirmation and installed-plugin settings/navigation routes. Keep repository/catalog browsing out of scope.
+5. Re-run the host contract and the Python/Elyx lifecycle probe against the integrated production DEX. Gate 2 remains open until this passes.
+
+## Release status
+
+**Gate 2 is not accepted.** The current CI probe verifies the Opexless facade against a deliberately simplified test host. It does not yet verify the full production class surface or prove the UI integrations work.
