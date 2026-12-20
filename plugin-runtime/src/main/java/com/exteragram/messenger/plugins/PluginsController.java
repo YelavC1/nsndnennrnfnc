@@ -301,6 +301,10 @@ public final class PluginsController implements PluginsHooks {
                 try { candidate.clearPluginSettings(pluginId); } catch (Throwable ignored) { }
             }
         }
+        // Deleting a plugin must clear both rendered settings and the fallback
+        // value cache; otherwise stale values survive after its descriptor is gone.
+        invalidatePluginSettings(pluginId);
+        settingValues.remove(pluginId);
         if (preferences == null) return;
         SharedPreferences.Editor editor = preferences.edit();
         String prefix = pluginId + ":";

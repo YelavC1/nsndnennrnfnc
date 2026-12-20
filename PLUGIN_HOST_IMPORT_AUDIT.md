@@ -23,11 +23,11 @@ The pinned `elyxcore._plugin_engine` imports the following ExteraGram UI surface
 | `plugins.ui.components.PluginCellDelegate` | `third_party/exteragram-reference/.../components/PluginCellDelegate.kt` | Not ported; probe-only stub |
 | `plugins.ui.components.PluginFileViewer` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
 | `plugins.ui.components.PluginRequirementsView` | No matching source file in the checked-in reference snapshot | Not ported; probe-only stub |
-| `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Not implemented and not present in the probe |
+| `plugins.ui.components.RequiredPluginInfo` | No matching source file in the checked-in reference snapshot | Opexless compatibility data model added; full UI semantics remain open |
 
 The probe currently supplies empty shims for `PluginSettingsActivity`, `PluginsActivity`, `PluginsInfoActivity`, `PluginCellDelegate`, `PluginFileViewer` and `PluginRequirementsView`. Those shims only satisfy import-time class resolution. They do not implement screen behavior, external file viewing, dependency prompts or settings callbacks.
 
-A further gap is `RequiredPluginInfo`: the pinned `elyxcore._install` imports it at module scope alongside `InstallPluginBottomSheet`, but no source or probe shim for this type exists in the repository. Since `_sdk_version.__start__()` imports Elyx when `BuildVars.BUILD_VERSION >= 66999` (the Opexgram source build is 74219), a full SDK startup is expected to require this class. The in-flight native ARM64 probe will establish whether this is the first runtime blocker; if it is, add a test-only compatibility type and a separate production implementation/contract requirement.
+A further gap was `RequiredPluginInfo`: the pinned `elyxcore._install` imports it at module scope alongside `InstallPluginBottomSheet`. No upstream source for this data class exists in the checked-in reference snapshot, so an Opexless compatibility data model now lives in production runtime. It exposes the fields and state constants consumed by the pinned SDK. This does not implement the install confirmation UI, plugin-requirement resolution or version policy; those remain separate work. The native ARM64 run currently in progress uses the previous APK and therefore does not include this compatibility model.
 
 The production adapter also still has intentionally empty routes for `showInstallDialog`, `openPluginSettings` and `openPluginSetting`. Therefore the installed-plugin runtime slice must not be described as a completed manager UI.
 
@@ -71,7 +71,7 @@ The strict host contract currently checks a useful core of the JVM surface, but 
 
 ## Required next steps before Gate 2 can pass
 
-1. Extend `PluginHostContract` to enumerate the remaining SDK imports and nested classes. Include `RequestDelegate`, `NotificationCenter.NotificationCenterDelegate`, the TLRPC photo/document classes and attributes, `ImageLoader`, `MediaController`, `UserConfig`, `LocaleController`, `LaunchActivity` and `UItem`.
+1. Extend `PluginHostContract` to enumerate the remaining SDK imports and nested classes. This branch adds checks for `RequestDelegate`, `NotificationCenter.NotificationCenterDelegate`, the TLRPC photo/document classes and attributes, `ImageLoader`, `MediaController`, `UserConfig`, `LocaleController`, `LaunchActivity`, `UItem`, `UniversalAdapter`, AndroidX `ContextCompat` and the Elyx UI imports. It also checks return types for the primary engine hooks.
 2. Run a class-resolution report against the immutable Opexgram source APK DEX, separately from the disposable probe. Preserve the APK hash and report missing classes/members instead of inferring their presence from probe success.
 3. Port the available ExteraGram activity/component sources or implement narrowly scoped compatible equivalents for missing UI classes. Resolve the three probe-only UI names without copying empty stubs into production.
 4. Implement the actual install confirmation and installed-plugin settings/navigation routes. Keep repository/catalog browsing out of scope.

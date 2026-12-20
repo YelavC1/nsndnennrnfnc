@@ -208,6 +208,8 @@ public final class RealSdkStartupProbe {
                 || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 2) {
             throw new AssertionError("Re-enable did not create a clean second plugin lifecycle");
         }
+        controller.setPluginSetting(
+                LIFECYCLE_PLUGIN_ID, "host_cache_marker", "must_not_survive_delete");
 
         awaitPluginOperation("delete", callback ->
                 pythonEngine.deletePlugin(LIFECYCLE_PLUGIN_ID, callback));
@@ -215,6 +217,14 @@ public final class RealSdkStartupProbe {
                 || controller.isPluginActive(LIFECYCLE_PLUGIN_ID)
                 || controller.getHookCount(LIFECYCLE_PLUGIN_ID) != 0) {
             throw new AssertionError("Delete left an installed file, descriptor or hook behind");
+        }
+        Object staleSetting = controller.getPluginSetting(
+                LIFECYCLE_PLUGIN_ID, "host_cache_marker", "fallback");
+        if (!"fallback".equals(staleSetting)) {
+            throw new AssertionError("Deleted plugin setting cache was not cleared: " + staleSetting);
+        }
+        if (controller.hasPluginSettings(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Deleted plugin still has rendered settings cached");
         }
         LogMarker.emit("PLUGIN_LIFECYCLE=PASS");
     }

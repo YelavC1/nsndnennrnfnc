@@ -71,6 +71,30 @@ public final class PluginHostContract {
         requireClass(missing, "org.telegram.messenger.Utilities");
         requireClass(missing, "org.telegram.messenger.SendMessagesHelper");
         requireClass(missing, "org.telegram.ui.ActionBar.BaseFragment");
+        requireClass(missing, "org.telegram.messenger.AndroidUtilities");
+        requireClass(missing, "org.telegram.messenger.ImageLoader");
+        requireClass(missing, "org.telegram.messenger.MediaController");
+        requireClass(missing, "org.telegram.messenger.NotificationCenter");
+        requireClass(missing, "org.telegram.messenger.UserConfig");
+        requireClass(missing, "org.telegram.messenger.LocaleController");
+        requireClass(missing, "org.telegram.tgnet.RequestDelegate");
+        requireClass(missing, "org.telegram.ui.LaunchActivity");
+        requireClass(missing, "org.telegram.ui.Components.UItem");
+        requireClass(missing, "org.telegram.ui.Components.UniversalAdapter");
+        requireClass(missing, "androidx.core.content.ContextCompat");
+        requireClass(missing, "org.telegram.messenger.NotificationCenter$NotificationCenterDelegate");
+        requireClass(missing, "org.telegram.tgnet.TLRPC$TL_photo");
+        requireClass(missing, "org.telegram.tgnet.TLRPC$TL_document");
+        requireClass(missing, "org.telegram.tgnet.TLRPC$TL_documentAttributeFilename");
+        requireClass(missing, "org.telegram.tgnet.TLRPC$TL_documentAttributeVideo");
+        requireClass(missing, "org.telegram.tgnet.TLRPC$TL_documentAttributeAudio");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.PluginSettingsActivity");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.PluginsActivity");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.PluginsInfoActivity");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginCellDelegate");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginFileViewer");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.components.PluginRequirementsView");
+        requireClass(missing, "com.exteragram.messenger.plugins.ui.components.RequiredPluginInfo");
 
         requireStaticField(missing, ExteraConfig.class, "pluginsEngine", boolean.class);
         requireStaticField(missing, ExteraConfig.class, "pluginsSafeMode", boolean.class);
@@ -154,6 +178,39 @@ public final class PluginHostContract {
         requireMethod(missing, PluginsHooks.class, "executeUpdateHook",
                 String.class, int.class, TLRPC.Update.class);
 
+        requireMethodReturning(missing, engine, "isPlugin", boolean.class,
+                File.class, MessageObject.class);
+        requireMethodReturning(missing, engine, "parsePluginMetadata", Map.class, String.class);
+        requireMethodReturning(missing, engine, "isEngineAvailable", boolean.class);
+        requireMethodReturning(missing, engine, "getPluginPath", String.class, String.class);
+        requireMethodReturning(missing, engine, "canOpenInExternalApp", boolean.class);
+        requireMethodReturning(missing, engine, "loadPluginSettings", List.class, String.class);
+        requireMethodReturning(missing, engine, "getPluginSetting", Object.class,
+                String.class, String.class, Object.class);
+        requireMethodReturning(missing, engine, "getAllPluginSettings", Map.class, String.class);
+        requireMethodReturning(missing, engine, "executePreRequestHook", PluginsController.HookResult.class,
+                String.class, int.class, TLObject.class, String.class);
+        requireMethodReturning(missing, engine, "executePostRequestHook", PluginsController.HookResult.class,
+                String.class, int.class, TLObject.class, TLRPC.TL_error.class, String.class);
+        requireMethodReturning(missing, engine, "executeUpdateHook", PluginsController.HookResult.class,
+                String.class, int.class, TLRPC.Update.class, String.class);
+        requireMethodReturning(missing, engine, "executeUpdatesHook", PluginsController.HookResult.class,
+                String.class, int.class, TLRPC.Updates.class, String.class);
+        requireMethodReturning(missing, engine, "executeSendMessageHook", PluginsController.HookResult.class,
+                int.class, SendMessagesHelper.SendMessageParams.class, String.class);
+        requireMethodReturning(missing, PluginsHooks.class, "executePreRequestHook", TLObject.class,
+                String.class, int.class, TLObject.class);
+        requireMethodReturning(missing, PluginsHooks.class, "executePostRequestHook",
+                PluginsHooks.PostRequestResult.class,
+                String.class, int.class, TLObject.class, TLRPC.TL_error.class);
+        requireMethodReturning(missing, PluginsHooks.class, "executeUpdateHook", TLRPC.Update.class,
+                String.class, int.class, TLRPC.Update.class);
+        requireMethodReturning(missing, PluginsHooks.class, "executeUpdatesHook", TLRPC.Updates.class,
+                String.class, int.class, TLRPC.Updates.class);
+        requireMethodReturning(missing, PluginsHooks.class, "executeSendMessageHook",
+                SendMessagesHelper.SendMessageParams.class,
+                int.class, SendMessagesHelper.SendMessageParams.class);
+
         return missing.isEmpty()
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(missing);
@@ -204,6 +261,24 @@ public final class PluginHostContract {
         if (type == byte.class) return Byte.class;
         if (type == char.class) return Character.class;
         return type;
+    }
+
+    private static void requireMethodReturning(
+            List<String> missing,
+            Class<?> owner,
+            String name,
+            Class<?> expectedReturnType,
+            Class<?>... parameterTypes) {
+        try {
+            Method method = owner.getMethod(name, parameterTypes);
+            if (method.getReturnType() != expectedReturnType) {
+                missing.add(owner.getName() + "#" + name + " return type "
+                        + expectedReturnType.getName() + " (found "
+                        + method.getReturnType().getName() + ")");
+            }
+        } catch (Throwable error) {
+            missing.add(owner.getName() + "#" + name);
+        }
     }
 
     private static void requireMethod(
