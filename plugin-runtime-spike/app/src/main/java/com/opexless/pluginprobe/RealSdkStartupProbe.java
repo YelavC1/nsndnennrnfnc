@@ -108,6 +108,63 @@ public final class RealSdkStartupProbe {
             throw new AssertionError("Python runtime did not reach STOPPED after __stop__()");
         }
         LogMarker.emit("SDK_START_STOP=PASS");
+        verifyRepeatedStartStop(context, controller, pythonEngine);
+    }
+
+    private static void verifyRepeatedStartStop(
+            Context context,
+            PluginsController controller,
+            PythonPluginsEngineAdapter previousEngine
+    ) throws Exception {
+        CountDownLatch restarted = new CountDownLatch(1);
+        AtomicReference<String> restartError = new AtomicReference<>();
+        ExteraServices.startServices(context, error -> {
+            restartError.set(error);
+            restarted.countDown();
+        });
+        if (!restarted.await(30, TimeUnit.SECONDS)) {
+            throw new AssertionError("Second ExteraServices startup timed out");
+        }
+        if (restartError.get() != null) {
+            throw new AssertionError("Second ExteraServices startup failed: " + restartError.get());
+        }
+        PythonPluginsEngineAdapter currentEngine = ExteraServices.getPythonEngine();
+        if (currentEngine == null || currentEngine == previousEngine
+                || !currentEngine.isEngineAvailable()) {
+            throw new AssertionError("Second startup did not create a fresh Python engine adapter");
+        }
+        if (!controller.isInitialized() || controller.isInitializing()
+                || !controller.getEngineInitializationErrors().isEmpty()
+                || !PluginsController.getEngines().containsKey(PYTHON_ENGINE_ID)
+                || !PluginsController.getEngines().containsKey(ELYX_ENGINE_ID)) {
+            throw new AssertionError("Second startup did not restore both SDK engines");
+        }
+        if (!"1.4.6.5".equals(currentEngine.getRuntime().getSdkVersion())) {
+            throw new AssertionError("Second startup loaded an unexpected SDK version");
+        }
+        if (controller.plugins.containsKey(LIFECYCLE_PLUGIN_ID)) {
+            throw new AssertionError("Deleted plugin was rediscovered during SDK restart");
+        }
+
+        CountDownLatch stopped = new CountDownLatch(1);
+        AtomicReference<String> stopError = new AtomicReference<>();
+        ExteraServices.stopServices(error -> {
+            stopError.set(error);
+            stopped.countDown();
+        });
+        if (!stopped.await(30, TimeUnit.SECONDS)) {
+            throw new AssertionError("Second ExteraServices shutdown timed out");
+        }
+        if (stopError.get() != null) {
+            throw new AssertionError("Second ExteraServices shutdown failed: " + stopError.get());
+        }
+        if (controller.isInitialized() || controller.isInitializing()
+                || PluginsController.getEngines().containsKey(PYTHON_ENGINE_ID)
+                || PluginsController.getEngines().containsKey(ELYX_ENGINE_ID)
+                || currentEngine.getRuntime().getState() != PluginRuntimeState.STOPPED) {
+            throw new AssertionError("Second shutdown left engine registrations or runtime state behind");
+        }
+        LogMarker.emit("SDK_RESTART_START_STOP=PASS");
     }
 
     private static void verifyPythonPluginLifecycle(
