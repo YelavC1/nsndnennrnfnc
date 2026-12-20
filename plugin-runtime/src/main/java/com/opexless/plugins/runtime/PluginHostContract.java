@@ -4,6 +4,7 @@ import com.exteragram.messenger.ExteraConfig;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
 
 import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -108,6 +109,17 @@ public final class PluginHostContract {
         requireStaticField(missing, RequiredPluginInfo.class, "STATE_DISABLED", int.class);
         requireStaticField(missing, RequiredPluginInfo.class, "STATE_OUTDATED", int.class);
         requireMethodReturning(missing, RequiredPluginInfo.class, "isSatisfied", boolean.class);
+        requireMethodReturning(missing, RequiredPluginInfo.class, "getIsSatisfied", boolean.class);
+        Class<?> installParams = InstallPluginBottomSheet.PluginInstallParams.class;
+        requireConstructor(missing, installParams, String.class);
+        requireConstructor(missing, installParams, String.class, boolean.class);
+        requireField(missing, installParams, "filePath", String.class);
+        requireField(missing, installParams, "trusted", boolean.class);
+        requireField(missing, installParams, "iconDrawable", Drawable.class);
+        requireField(missing, installParams, "requiredPlugins", List.class);
+        requireField(missing, installParams, "bundledPackages", List.class);
+        requireField(missing, installParams, "blockedTitle", String.class);
+        requireField(missing, installParams, "blockedSubtitle", String.class);
 
         requireStaticField(missing, ExteraConfig.class, "pluginsEngine", boolean.class);
         requireStaticField(missing, ExteraConfig.class, "pluginsSafeMode", boolean.class);

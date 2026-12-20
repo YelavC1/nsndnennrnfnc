@@ -29,4 +29,12 @@ public final class RequiredPluginInfo {
     public boolean isSatisfied() {
         return state == STATE_SATISFIED;
     }
+
+    /**
+     * JavaBean accessor so Chaquopy exposes this as the Python property
+     * `info.isSatisfied`, matching the Kotlin property used by Elyx.
+     */
+    public boolean getIsSatisfied() {
+        return isSatisfied();
+    }
 }
