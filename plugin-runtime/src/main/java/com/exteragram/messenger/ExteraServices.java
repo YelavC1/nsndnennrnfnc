@@ -142,11 +142,12 @@ public final class ExteraServices {
             String message
     ) {
         if (generation != startupGeneration) return;
+        PythonPluginsEngineAdapter failedEngine = pythonEngine;
         controller.shutdown(() -> {
             if (generation != startupGeneration) return;
             started = false;
             ExteraConfig.setPluginsEngine(false);
-            unregisterPythonEngine();
+            unregisterPythonEngine(failedEngine);
             if (callback != null) callback.run(message);
         });
     }
@@ -154,25 +155,24 @@ public final class ExteraServices {
     public static void stopServices(Utilities.Callback<String> callback) {
         startupGeneration++;
         started = false;
+        PythonPluginsEngineAdapter stoppedEngine = pythonEngine;
         PluginsController.getInstance().shutdown(() -> {
             started = false;
             ExteraConfig.setPluginsEngine(false);
-            unregisterPythonEngine();
+            unregisterPythonEngine(stoppedEngine);
             if (callback != null) callback.run(null);
         });
     }
 
     /**
      * Remove the Python adapter only after PluginsController has completed its
-     * shutdown and the SDK __stop__() hook has run. Keeping the stopped adapter
-     * registered would retain stale runtime state between app service cycles.
+     * shutdown and the SDK __stop__() hook has run. The identity guard prevents
+     * a delayed callback from unregistering a newer adapter after a restart.
      */
-    private static void unregisterPythonEngine() {
-        PythonPluginsEngineAdapter current = pythonEngine;
-        if (current != null) {
-            PluginsController.unregisterEngine(PluginsConstants.PYTHON, current);
-        }
-        pythonEngine = null;
+    private static void unregisterPythonEngine(PythonPluginsEngineAdapter expected) {
+        if (expected == null) return;
+        PluginsController.unregisterEngine(PluginsConstants.PYTHON, expected);
+        if (pythonEngine == expected) pythonEngine = null;
     }
 
     public static PythonPluginsEngineAdapter getPythonEngine() {
