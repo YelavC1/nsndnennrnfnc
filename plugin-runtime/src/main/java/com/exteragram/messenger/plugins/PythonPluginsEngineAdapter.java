@@ -622,7 +622,7 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
         File file = installedPluginFile(id).getCanonicalFile();
         if (!file.isFile()) throw new IOException("Installed plugin source not found: " + file);
         PyObject basePlugin = runtime.getBasePluginClass();
-        PyObject python = runtime.getPythonInstance();
+        Python python = runtime.getPythonInstance();
         ensureModuleNameAvailable(python, id, file);
         boolean lifecycleStarted = false;
         PyObject module = null;
