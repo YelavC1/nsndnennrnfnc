@@ -246,7 +246,8 @@ public final class PythonPluginsEngineAdapter implements PluginsController.Plugi
                 AppUtils.log("Failed to read plugin setting " + pluginId + "/" + key, error);
             }
         }
-        return preferences.getAll().getOrDefault(pluginId + ":" + key, defaultValue);
+        Object legacyValue = preferences.getAll().get(pluginId + ":" + key);
+        return legacyValue == null ? defaultValue : legacyValue;
     }
 
     @Override public void setPluginSetting(String pluginId, String key, Object value) {
