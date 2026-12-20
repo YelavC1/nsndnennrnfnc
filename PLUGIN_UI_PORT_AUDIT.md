@@ -1,8 +1,8 @@
 # Plugin UI port audit
 
-**Reference:** pinned ExteraGram Android host and Python SDK 1.4.6.5  
+**Reference:** Python SDK 1.4.6.5 and ExteraGram Android source commit `b4d852f48f2734a0bee1a74a0939be621612262a`  
 **Scope:** installed-plugin manager, plugin settings, and Elyx UI dependencies  
-**Status:** source audit. No manager screen is claimed as implemented.
+**Status:** source/dependency audit. The upstream source files exist and match SDK 1.4.6.5, but they are not yet ported into Opexless production runtime. No manager screen is claimed as implemented.
 
 ## Product boundary
 
@@ -23,28 +23,34 @@ Opexless will port the installed-plugin manager and local-file install/settings 
 
 ### Installed-plugin manager
 
-Reference: `PluginsActivity.kt` and `PluginCell.kt`.
+Sources at the matching upstream commit:
+- [`PluginsActivity.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/PluginsActivity.kt)
+- [`PluginCell.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginCell.kt)
+- [`PluginCellDelegate.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginCellDelegate.kt)
 
-The current upstream manager is not directly portable as-is. It extends `com.exteragram.messenger.preferences.BasePreferencesActivity` and uses:
+The matching Android source is not fully included in this repository's compact reference snapshot, but the upstream sources exist at the commit above. The manager is not directly portable as-is: it extends `com.exteragram.messenger.preferences.BasePreferencesActivity` and uses:
 - `PluginCell`, `EmptyPluginsView`, and the `PluginCellDelegate` callbacks;
 - preference framework and localization helpers (`BasePreferencesActivity`, `LocaleUtils`, `editor`, `preferences`);
 - Telegram UI contracts including `UItem`, `UniversalAdapter`, `RecyclerView`, `NotificationCenterDelegate`, and multiple themed cells/widgets;
 - application-specific animator and glass UI dependencies (`BoolAnimator`, `FactorAnimator`, glass background providers);
 - plugin-specific extension points for safe mode, pinning, watchdog state and compact-card preferences.
 
-The upstream file also imports `PluginRepositoriesActivity`. That import and all repository/catalog navigation must be excluded from the Opexless port.
+The upstream file imports `PluginRepositoriesActivity` and renders catalog affordances. Those imports/actions must be removed from the Opexless port; the installed-plugin list and card controls are the porting scope.
 
 ### Per-plugin settings
 
-Reference: `PluginSettingsActivity.kt`.
+Source at the matching upstream commit:
+- [`PluginSettingsActivity.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/PluginSettingsActivity.kt)
+- [`PluginEditTextCell.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginEditTextCell.kt)
+- [`PluginTranslateButton.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginTranslateButton.kt)
 
-The settings screen extends the same ExteraGram-specific `BasePreferencesActivity` and depends on:
+The settings screen extends the ExteraGram-specific `BasePreferencesActivity` and depends on:
 - `PythonPluginsEngine` from the upstream package `com.exteragram.messenger.plugins`; Opexless currently has `PythonPluginsEngineAdapter` plus `com.opexless.plugins.runtime.PythonPluginsEngine`, so a compatibility facade or screen adaptation is required;
-- missing UI components `PluginEditTextCell` and `PluginTranslateButton`;
+- `PluginEditTextCell` and `PluginTranslateButton` for edit-text and translated labels;
 - `SettingsRegistry`, `LocaleUtils`, translation callbacks and ExteraGram preference/editor extensions;
 - Telegram `NotificationCenter`, `UniversalAdapter`, `UItem` and themed action-bar/cell components.
 
-Core setting data models exist, but this dependency inventory is not evidence that change callbacks, validation, translation, or screen navigation work.
+Core setting data models exist, but change callbacks, validation, translation, and screen navigation remain unimplemented.
 
 ### Elyx-only UI surface
 
@@ -53,7 +59,16 @@ The pinned `elyxcore._plugin_engine` imports:
 - `InstallPluginBottomSheet`, `PluginCellDelegate`, `PluginFileViewer`, and `PluginRequirementsView`;
 - `PluginsInfoActivity` dynamically inside its Xposed setup method.
 
-The checked-in upstream UI snapshot does not contain sources for `PluginsInfoActivity`, `PluginFileViewer`, or `PluginRequirementsView`. The current probe still has test-only stubs for these unresolved names. `PluginsInfoActivity` is more than an import-only name: Elyx expects methods `fillItems(ArrayList, UniversalAdapter)` and `onClick(UItem, View, int, float, float)`, plus a nested `PreferenceItem.getEntries()`, because it installs hooks against that screen.
+The compact reference snapshot in this repository omits these UI files, but they are present in the matching upstream commit:
+- [`PluginsInfoActivity.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/PluginsInfoActivity.kt)
+- [`PluginFileViewer.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginFileViewer.kt)
+- [`PluginRequirementsView.kt`](https://github.com/exteraSquad/exteraGram/blob/b4d852f48f2734a0bee1a74a0939be621612262a/TMessagesProj/src/full/java/com/exteragram/messenger/plugins/ui/components/PluginRequirementsView.kt)
+
+The probe still has test-only stubs for unresolved production names; they are not real UI implementations. `PluginsInfoActivity` is more than an import-only name: Elyx hooks `fillItems(ArrayList, UniversalAdapter)` and `onClick(UItem, View, int, float, float)`, and reads nested `PreferenceItem.getEntries()` to place its "Elyx / Install from file" section. Its upstream page is a global engine-settings screen with Developer mode, Compact view, Safe mode, unknown-source policy, static analysis and Python SDK options. It also includes analyzer/updater and trusted-catalog actions that must be omitted or redesigned for Opexless.
+
+## Upstream revision verification
+
+The matching upstream repository commit is `b4d852f48f2734a0bee1a74a0939be621612262a`. Its `plugins-pysdk/src/_sdk_version.py` declares `__version__ = "1.4.6.5"`, matching the SDK source pinned by Opexless. This confirms that the UI paths above come from the same SDK release, rather than a newer incompatible API.
 
 ## Compatibility decisions
 
